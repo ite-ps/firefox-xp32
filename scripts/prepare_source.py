@@ -87,7 +87,13 @@ def git_apply(source: Path, patch_path: Path, check_first: bool = True) -> None:
 def download(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "firefox-xp32-port/1.0"})
+    headers = {"User-Agent": "firefox-xp32-port/1.0"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token and ("github" in url or "codeload" in url):
+        # Authenticated codeload requests avoid the HTTP 429 shared-IP limits
+        # that GitHub Actions runners frequently hit.
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
     last_error: Exception | None = None
     for attempt in range(1, 4):
         try:
