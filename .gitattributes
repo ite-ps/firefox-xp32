@@ -1,0 +1,3 @@
+# Keep LF line endings on every platform (Windows CI checkouts must not turn
+# unified diffs into CRLF, otherwise git apply reports "corrupt patch").
+* -text

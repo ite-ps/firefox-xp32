@@ -39,6 +39,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "choco install mozillabuild failed" }
           Get-ChildItem C:\mozilla-build | Select-Object Name
 
+      - name: Disable CRLF conversion for source checkout
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
       - name: Fetch Firefox source (actions/checkout)
         uses: actions/checkout@v4
         with:
