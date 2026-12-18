@@ -39,14 +39,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "choco install mozillabuild failed" }
           Get-ChildItem C:\mozilla-build | Select-Object Name
 
-      - name: Prepare Firefox source
+      - name: Fetch Firefox source (actions/checkout)
+        uses: actions/checkout@v4
+        with:
+          repository: mozilla-firefox/firefox
+          ref: da5b9b83d135c4879b09f9e459ead7f6e8fc0e96
+          path: firefox-src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Apply XP x86 port patches
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python scripts/prepare_source.py all
-          if ($LASTEXITCODE -ne 0) { throw "prepare_source.py failed" }
-          Get-ChildItem firefox-src -Force | Select-Object -First 15 Name
+          "da5b9b83d135c4879b09f9e459ead7f6e8fc0e96" | Out-File firefox-src\.xp32-source-commit -Encoding ascii
+          python scripts/prepare_source.py apply
+          if ($LASTEXITCODE -ne 0) { throw "prepare_source.py apply failed" }
           Get-Content firefox-src\.xp32-patches-applied
 
       - name: Prepare eRust and runtime DLLs
