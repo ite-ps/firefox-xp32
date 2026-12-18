@@ -1,0 +1,128 @@
+# firefox-xp32 — современный Firefox для Windows XP (32-bit)
+
+Порт современного Firefox (ESR 153.10, коммит `da5b9b83d135`) на **Windows XP SP2/SP3 x86**:
+набор патчей, сборочный конфиг и скрипты, которые превращают upstream-исходники
+Mozilla в сборку, запускаемую на 32-битной Windows XP.
+
+Основу составляют патчи сообщества
+[e3kskoy7wqk/Firefox-for-windows-7-REWORK](https://github.com/e3kskoy7wqk/Firefox-for-windows-7-REWORK)
+(версия `153.10.0+2026-12-14+da5b9b83d135`), которые восстанавливают поддержку
+XP/Vista/7 в актуальном Firefox, плюс локальные исправления и инфраструктура
+сборки из этого репозитория.
+
+## Статус
+
+| Что | Состояние |
+|---|---|
+| Применение всех 262 патчей REWORK к исходникам `da5b9b83d135` | ✅ проверено (`git apply --check` по одному) |
+| Исправление битого патча `5e4ff4aeae…` | ✅ `patches/overrides/` |
+| Исправление имени `dwrwrp.dll` в упаковке DirectWrite | ✅ `patches/local/0001-…` |
+| `mozconfig-xp32`, скрипты сборки и подготовки toolchain | ✅ добавлены |
+| Статическая проверка PE-бинарников на XP-совместимость | ✅ `scripts/check_pe.py` |
+| Сборка бинарника и запуск на реальной Windows XP | ⚠️ **не выполнялись здесь**: в окружении нет Windows/MSVC/Windows SDK; собирать нужно на Windows-машине по инструкции ниже |
+
+## Что именно адаптировано под XP x86
+
+* **Базовый порт REWORK (262 патча)** — применяются в обратном порядке
+  `commit_hashes.txt` (как в `apply_patches.bat`): новые коммиты Mozilla идут первыми,
+  а старые XP-патчи восстанавливают совместимость поверх них. Внутри:
+  * `build/win32/w2kcompat` (EnlyzeWinCompatLib, MIT) — статические шимы и
+    forwarders для API, отсутствующих в XP (`InitOnce*`, `GetTickCount64`,
+    функции kernel32 и т. п.);
+  * откат удаления XP/Vista-кода в sandbox, launcher, widget, gfx, installer;
+  * статическая привязка CRT, отключение несовместимых компонентов;
+  * XP-совместимый оверлей `media/ffvpx` (ffmpeg/ffvpx);
+  * упаковка `concrt140.dll`, `DWrite.dll`, `dwrwrp.dll`, `ucrtbase.dll`.
+* **Локальные исправления:**
+  * `patches/overrides/5e4ff4…diff` — в опубликованном патче 16 файловых
+    diff-секций продублированы (из-за чего `git apply` падает); дубликаты удалены;
+  * `patches/local/0001-fix-directwrite-wrapper-filename.patch` — REWORK
+    ожидает `dwrwp.dll`, а XP-совместимый DirectWrite wrapper из
+    `dwrite_w2k.zip` называется `dwrwrp.dll`; манифест и `build/win32/moz.build`
+    исправлены на реальное имя.
+* **Конфигурация сборки:** `configs/mozconfig-xp32` (target
+  `i686-win7-windows-msvc`, отключены accessibility, backgroundtasks,
+  crashreporter, updater и др.; включены LTO/jemalloc/ffvpx-пути).
+* **Toolchain:** `scripts/prepare_toolchain.ps1` — eRust 1.92.0 (Rust с
+  поддержкой Vista/7/XP-цели), раскладка MSVC x86 runtime и UCRT с
+  XP-совместимыми `ucrtbase.dll`, `DWrite.dll`, `dwrwrp.dll`.
+* **Проверка:** `scripts/check_pe.py` проверяет PE32-бинарники на машину i386,
+  версию подсистемы ≤ 5.01 и импорты API, отсутствующих в XP.
+
+## Быстрый старт (на Windows 10/11 x64)
+
+Нужны: Visual Studio 2022 Build Tools (C++), Windows 11 SDK, Python 3.10+,
+Git, [MozillaBuild](https://wiki.mozilla.org/MozillaBuild) (или `./mach bootstrap`).
+
+```powershell
+# 1. Загрузить исходники Firefox и применить патчи (Python 3, Git)
+python scripts\prepare_source.py all
+
+# 2. Скачать eRust и подготовить каталоги DLL (PowerShell 5.1+)
+powershell -ExecutionPolicy Bypass -File scripts\prepare_toolchain.ps1
+```
+
+```bat
+:: 3. В терминале MozillaBuild (start-shell.bat)
+cd /c/path/to/firefox-xp32
+bash scripts/build-xp32.sh
+```
+
+Подробная инструкция, включая PGO, установку зависимостей и разбор ошибок:
+[`docs/build-windows.md`](docs/build-windows.md).
+
+После сборки проверьте бинарники:
+
+```powershell
+python scripts\check_pe.py firefox-src\obj-*\dist\bin\firefox.exe firefox-src\obj-*\dist\bin\xul.dll
+```
+
+## Структура репозитория
+
+```
+configs/
+  mozconfig-xp32           # mozconfig для Firefox on Windows XP x86
+  xp32-user.js             # рекомендованные prefs для профиля на XP
+patches/
+  overrides/               # исправленные версии битых патчей REWORK
+  local/                   # локальные патчи поверх REWORK
+scripts/
+  prepare_source.py        # скачивание исходников + применение всех патчей
+  prepare_toolchain.ps1    # eRust + каталоги runtime/DirectWrite DLL
+  build-xp32.sh            # сборка в MozillaBuild
+  check_pe.py              # статическая проверка PE на XP-совместимость
+third_party/
+  rework-153.10.0/         # снимок патчей REWORK 153.10.0 (Feodor2 + ffvpx)
+docs/
+  build-windows.md         # подробная инструкция по сборке
+  architecture.md          # что и как портировано, ограничения
+  xp-test-checklist.md     # чек-лист проверки на реальной Windows XP
+```
+
+## Ограничения и важные оговорки
+
+* **Бинарник здесь не собран и на XP не проверялся.** Проверено только то, что
+  патчи чисто ложатся на исходники и что конфигурация/скрипты согласованы.
+  Для получения `.exe` нужна Windows-машина с MSVC/SDK (см. документацию).
+* **Нужны поставляемые DLL:** `DWrite.dll` + `dwrwrp.dll` (XP-обёртка
+  DirectWrite от mjd7989), XP-совместимый `ucrtbase.dll`, `api-ms-win-*.dll`,
+  `msvcp140.dll`, `vcruntime140.dll`, `concrt140.dll`. Они не лежат в
+  репозитории, а скачиваются/собираются скриптом.
+* **Ограничения движка на XP:** accessibility отключена на этапе компиляции;
+  GDI/Cairo-рендеринг не поддерживается, используется WebRender + DirectWrite
+  wrapper; GPU-процесс на XP не работает — WebGL нужно включать через
+  `webgl.force-enabled` / `webgl.force-swiftshader` / `webgl.allow-in-parent`;
+  EME отключён; background tasks, updater, crash reporter отключены.
+  Подробнее — [`docs/architecture.md`](docs/architecture.md).
+* **Это неофициальная сборка.** Брендинг Firefox/логотипы Mozilla не
+  используются как официальные; `MOZILLA_OFFICIAL=1` в mozconfig нужен только
+  для совместимости сборочной инфраструктуры REWORK.
+
+## Источники и лицензии
+
+* Исходники Firefox — MPL-2.0 (Mozilla Foundation).
+* Патчи REWORK — из репозитория `e3kskoy7wqk/Firefox-for-windows-7-REWORK`
+  (снимок `153.10.0+2026-12-14+da5b9b83d135`, см.
+  `third_party/rework-153.10.0/README.upstream.md`); права принадлежат их авторам.
+* `build/win32/w2kcompat` основан на EnlyzeWinCompatLib (MIT, Colin Finck).
+* `dwrite_w2k.zip` — сборка сообщества (mjd7989), скачивается отдельно.

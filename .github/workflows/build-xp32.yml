@@ -1,0 +1,113 @@
+name: Build Firefox XP x86
+
+on:
+  workflow_dispatch:
+    inputs:
+      fast:
+        description: "Fast build (XP32_FAST=1: no LTO/WebRTC)"
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    env:
+      XP32_FAST: ${{ inputs.fast && '1' || '0' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache source tarball and eRust
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache
+            C:\eRust-1.92.0
+          key: xp32-${{ runner.os }}-v1-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
+
+      - name: Install MozillaBuild
+        shell: pwsh
+        run: |
+          choco install mozillabuild -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install mozillabuild failed" }
+          Get-ChildItem C:\mozilla-build | Select-Object Name
+
+      - name: Prepare Firefox source
+        shell: pwsh
+        run: |
+          python scripts/prepare_source.py all
+          if ($LASTEXITCODE -ne 0) { throw "prepare_source.py failed" }
+          Get-ChildItem firefox-src -Force | Select-Object -First 15 Name
+          Get-Content firefox-src\.xp32-patches-applied
+
+      - name: Prepare eRust and runtime DLLs
+        shell: pwsh
+        run: |
+          ./scripts/prepare_toolchain.ps1
+          if ($LASTEXITCODE -ne 0) { throw "prepare_toolchain.ps1 failed" }
+
+      - name: Locate clang-cl
+        shell: pwsh
+        run: |
+          $patterns = @(
+            "C:\Program Files\LLVM\bin\clang-cl.exe",
+            "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\Llvm\x64\bin\clang-cl.exe",
+            "C:\Program Files\Microsoft Visual Studio\2022\*\VC\Tools\Llvm\bin\clang-cl.exe",
+            "C:\Program Files (x86)\Microsoft Visual Studio\2022\*\VC\Tools\Llvm\x64\bin\clang-cl.exe",
+            "C:\Program Files (x86)\Microsoft Visual Studio\2022\*\VC\Tools\Llvm\bin\clang-cl.exe"
+          )
+          $exe = $null
+          foreach ($p in $patterns) {
+            $found = Get-ChildItem -Path $p -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($found) { $exe = $found; break }
+          }
+          if (-not $exe) {
+            $cmd = Get-Command clang-cl.exe -ErrorAction SilentlyContinue
+            if ($cmd) { $exe = Get-Item $cmd.Source }
+          }
+          if (-not $exe) { throw "clang-cl.exe not found on runner" }
+          $bin = $exe.DirectoryName
+          Write-Host "Using clang-cl from $bin"
+          & $exe.FullName --version
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}
+
+      - name: Build Firefox
+        shell: cmd
+        run: |
+          set USE_MINTTY=0
+          call C:\mozilla-build\start-shell.bat -here -c "bash scripts/ci-build.sh"
+
+      - name: Verify PE compatibility
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $obj = Get-ChildItem firefox-src -Directory -Filter "obj-*" | Select-Object -First 1
+          $bin = Join-Path $obj.FullName "dist\bin"
+          Get-ChildItem $bin | Where-Object { $_.Name -in @("firefox.exe", "xul.dll", "gkcodecs.dll", "lgpllibs.dll") } | Select-Object Name, Length | Format-Table -AutoSize
+          python scripts/check_pe.py (Join-Path $bin "firefox.exe") (Join-Path $bin "xul.dll") (Join-Path $bin "gkcodecs.dll")
+
+      - name: List build artifacts
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path firefox-src) {
+            Get-ChildItem firefox-src -Recurse -Depth 5 -Include firefox.exe,*.zip,*.exe -ErrorAction SilentlyContinue |
+              Select-Object FullName, Length | Format-Table -AutoSize
+          }
+
+      - name: Upload browser artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: firefox-xp32-win32
+          path: |
+            firefox-src/obj-*/dist/bin/
+            firefox-src/obj-*/dist/*.zip
+          if-no-files-found: error
+          compression-level: 6

@@ -1,0 +1,6 @@
+firefox-src/
+.firefox-extract-tmp/
+.cache/
+*.part
+__pycache__/
+*.pyc

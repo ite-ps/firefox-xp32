@@ -1,0 +1,130 @@
+# Mozconfig for Firefox ESR 153.x built for Windows XP (32-bit, x86).
+#
+# Target: i686-win7-windows-msvc (vendor=win7 is the Rust target used by
+# REWORK's XP/Vista/7 compatibility port; patched compiler runtime and
+# w2kcompat make the resulting binaries load on Windows XP SP2/SP3).
+#
+# Run inside MozillaBuild with:
+#   export MOZCONFIG=/path/to/firefox-xp32/configs/mozconfig-xp32
+#   cd firefox-src && ./mach build && ./mach package
+
+# x86 build
+ac_add_options --target=i686-win7-windows-msvc
+ac_add_options --enable-bootstrap=no-update
+ac_add_options --disable-cargo-incremental
+
+# Updater (Windows XP has no modern background update stack)
+ac_add_options --disable-update-agent
+ac_add_options --disable-updater
+
+# Build only the browser
+ac_add_options --enable-application=browser
+ac_add_options --disable-artifact-builds
+export MOZ_INCLUDE_SOURCE_INFO=1
+export MOZ_SOURCE_CHANGESET=iloveneedingtobodgechangesetfornoreason
+
+# Runtime DLL directories prepared by scripts/prepare_toolchain.ps1.
+# Layout expected in WIN32_REDIST_DIR:
+#   vcruntime140.dll, msvcp140.dll, msvcp140_atomic_wait.dll, concrt140.dll
+# Layout expected in WIN_UCRT_REDIST_DIR:
+#   api-ms-win-crt-*.dll, ucrtbase.dll (XP build from dwrite_w2k.zip),
+#   DWrite.dll, dwrwrp.dll (XP DirectWrite wrapper)
+if test -z "$WIN32_REDIST_DIR"; then
+  export WIN32_REDIST_DIR="C:/DEV/W32Redist/x86"
+fi
+if test -z "$WIN_UCRT_REDIST_DIR"; then
+  export WIN_UCRT_REDIST_DIR="C:/DEV/UCRTRedist/r86"
+fi
+
+# Optimization / size settings. The SSE2 baseline is required on XP-era CPUs
+# and matches the REWORK build configuration.
+ac_add_options --disable-debug
+ac_add_options --disable-debug-js-modules
+ac_add_options --disable-debug-symbols
+ac_add_options --disable-tests
+ac_add_options --enable-hardening
+ac_add_options --disable-stl-hardening
+ac_add_options --enable-install-strip
+ac_add_options --enable-jemalloc
+ac_add_options --enable-optimize="-Qunused-arguments -O2 -msse2 -Xclang -O3"
+ac_add_options --enable-release
+ac_add_options --enable-rust-simd
+ac_add_options --enable-replace-malloc
+ac_add_options --enable-strip
+
+# XP32_FAST=1 is intended for CI / quick local builds: skips LTO, WebRTC and
+# single-codegen-unit Rust compilation, which dominate build time and RAM.
+if test "$XP32_FAST" != "1"; then
+    ac_add_options --enable-lto
+fi
+export MOZ_OPTIMIZE=1
+mk_add_options MOZ_OPTIMIZE=1
+export MOZILLA_OFFICIAL=1
+export STRIP_FLAGS="--strip-debug --strip-unneeded"
+
+# Media features that work on XP through the ffvpx overlay and software paths
+ac_add_options --disable-eme
+ac_add_options --enable-jxl
+ac_add_options --enable-raw
+if test "$XP32_FAST" = "1"; then
+    ac_add_options --disable-webrtc
+else
+    ac_add_options --enable-webrtc
+fi
+
+# Add-ons
+ac_add_options --allow-addon-sideload
+ac_add_options --with-unsigned-addon-scopes=app,system
+
+# Components disabled because their Windows XP implementations are missing
+# or broken (accessibility, background tasks, crash reporter, ONNX, etc.).
+ac_add_options --disable-accessibility
+ac_add_options --disable-backgroundtasks
+ac_add_options --disable-bits-download
+ac_add_options --disable-crashreporter
+ac_add_options --disable-default-browser-agent
+ac_add_options --disable-maintenance-service
+ac_add_options --disable-necko-wifi
+ac_add_options --disable-notification-server
+ac_add_options --disable-parental-controls
+ac_add_options --without-onnx-runtime
+ac_add_options --without-wasm-sandboxed-libraries
+mk_add_options MOZ_CRASHREPORTER=0
+mk_add_options MOZ_DATA_REPORTING=0
+mk_add_options MOZ_SERVICES_HEALTHREPORT=0
+mk_add_options MOZ_TELEMETRY_REPORTING=
+export MOZ_CRASHREPORTER=0
+export MOZ_DATA_REPORTING=0
+export MOZ_REQUIRE_SIGNING=
+export MOZ_TELEMETRY_REPORTING=
+export MOZ_PACKAGE_JSSHELL=1
+
+# Rust / compiler optimization
+export OPT_LEVEL="3"
+ac_add_options OPT_LEVEL="3"
+export RUSTC_OPT_LEVEL="3"
+ac_add_options RUSTC_OPT_LEVEL="3"
+if test "$XP32_FAST" != "1"; then
+    export MOZ_LTO=1
+    ac_add_options MOZ_LTO=1
+fi
+
+# Optional PGO: set GEN_PGO=1 to build an instrumented browser, then
+# USE_PGO=1 to consume the profile (see docs/build-windows.md).
+if test "$GEN_PGO"; then
+    ac_add_options --enable-profile-generate
+elif test "$USE_PGO"; then
+    ac_add_options --enable-profile-use=cross
+fi
+
+# Compiler, linker and Rust flags
+export CFLAGS="-Qunused-arguments -O2 -msse2 /clang:-O3 -ftrivial-auto-var-init=zero -fwrapv $CFLAGS"
+export CPPFLAGS="-Qunused-arguments -O2 -msse2 /clang:-O3 -ftrivial-auto-var-init=zero -fwrapv $CPPFLAGS"
+export CXXFLAGS="-Qunused-arguments -O2 -msse2 /clang:-O3 -ftrivial-auto-var-init=zero -fwrapv $CXXFLAGS"
+export LDFLAGS="/opt:REF,ICF"
+if test "$XP32_FAST" = "1"; then
+    export RUSTFLAGS="-C target-cpu=athlon64 -C target-feature=+sse2 -C opt-level=2 -Z tune-cpu=athlon64"
+else
+    export RUSTFLAGS="-C target-cpu=athlon64 -C target-feature=+sse2 -C codegen-units=1 -C opt-level=3 -Z tune-cpu=athlon64"
+fi
+export VERBOSE=1

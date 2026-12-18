@@ -1,0 +1,22 @@
+diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+--- a/browser/installer/package-manifest.in
++++ b/browser/installer/package-manifest.in
+@@ -109,7 +109,7 @@
+ @BINPATH@/api-ms-win-*.dll
+ @BINPATH@/ucrtbase.dll
+ @BINPATH@/DWrite.dll
+-@BINPATH@/dwrwp.dll
++@BINPATH@/dwrwrp.dll
+ #endif
+ ; Windows App SDK DLLs
+ @BINPATH@/@DLL_PREFIX@CoreMessagingXP@DLL_SUFFIX@
+diff --git a/build/win32/moz.build b/build/win32/moz.build
+--- a/build/win32/moz.build
++++ b/build/win32/moz.build
+@@ -37,5 +37,5 @@
+             FINAL_TARGET_FILES += ["%%%s/%s" % (CONFIG["WIN32_REDIST_DIR"], CONFIG[f])]
+ 
+ if CONFIG["WIN_UCRT_REDIST_DIR"] and CONFIG["COMPILE_ENVIRONMENT"]:
+-    for f in ["api-ms-win-*.dll", "ucrtbase.dll", "DWrite.dll", "dwrwp.dll"]:
++    for f in ["api-ms-win-*.dll", "ucrtbase.dll", "DWrite.dll", "dwrwrp.dll"]:
+         FINAL_TARGET_FILES += ["%%%s/%s" % (CONFIG["WIN_UCRT_REDIST_DIR"], f)]
