@@ -9,6 +9,7 @@ small set of local patches from patches/local/.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import os
 import shutil
@@ -140,9 +141,47 @@ def fetch_source_git(force: bool = False) -> None:
         shutil.rmtree(SOURCE_DIR)
     SOURCE_DIR.mkdir(parents=True, exist_ok=True)
     run(["git", "init", "-q"], cwd=SOURCE_DIR)
+    run(["git", "config", "core.autocrlf", "false"], cwd=SOURCE_DIR)
+    run(["git", "config", "core.eol", "lf"], cwd=SOURCE_DIR)
     run(["git", "remote", "add", "origin", UPSTREAM_GIT_URL], cwd=SOURCE_DIR)
-    log(f"fetching {UPSTREAM_COMMIT} via git (shallow)...")
-    run(["git", "fetch", "--depth", "1", "origin", UPSTREAM_COMMIT], cwd=SOURCE_DIR)
+
+    # Optional auth header (used by GitHub Actions to avoid anonymous throttling).
+    extra: list[str] = []
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        b64 = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        extra = ["-c", f"http.extraHeader=AUTHORIZATION: basic {b64}"]
+
+    log(f"fetching {UPSTREAM_COMMIT} via git (shallow, HTTP/1.1)...")
+    last_err: Exception | None = None
+    for attempt in range(1, 4):
+        cmd = [
+            "git",
+            "-c",
+            "http.version=HTTP/1.1",
+            "-c",
+            "http.lowSpeedLimit=0",
+            "-c",
+            "http.lowSpeedTime=999999",
+            *extra,
+            "fetch",
+            "--depth",
+            "1",
+            "--no-tags",
+            "origin",
+            UPSTREAM_COMMIT,
+        ]
+        res = subprocess.run(cmd, cwd=str(SOURCE_DIR))
+        if res.returncode == 0:
+            last_err = None
+            break
+        last_err = RuntimeError(f"git fetch exited with {res.returncode}")
+        log(f"git fetch attempt {attempt}/3 failed; retrying in 15s")
+        if attempt < 3:
+            time.sleep(15)
+    if last_err is not None:
+        raise RuntimeError(f"git fetch failed: {last_err}")
+
     run(["git", "checkout", "-q", "FETCH_HEAD"], cwd=SOURCE_DIR)
     # Drop the shallow pack after checkout; re-init a cheap empty repo for git apply.
     shutil.rmtree(SOURCE_DIR / ".git")

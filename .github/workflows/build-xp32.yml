@@ -40,6 +40,8 @@ jobs:
 
       - name: Prepare Firefox source
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python scripts/prepare_source.py fetch --git
           if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
