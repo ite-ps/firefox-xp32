@@ -41,7 +41,7 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
     `dwrite_w2k.zip` называется `dwrwrp.dll`; манифест и `build/win32/moz.build`
     исправлены на реальное имя.
 * **Конфигурация сборки:** `configs/mozconfig-xp32` (target
-  `i686-win7-windows-msvc`, отключены accessibility, backgroundtasks,
+  `i686-pc-windows-msvc`, отключены accessibility, backgroundtasks,
   crashreporter, updater и др.; включены LTO/jemalloc/ffvpx-пути).
 * **Toolchain:** `scripts/prepare_toolchain.ps1` — eRust 1.92.0 (Rust с
   поддержкой Vista/7/XP-цели), раскладка MSVC x86 runtime и UCRT с

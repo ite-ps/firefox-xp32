@@ -67,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File scripts\prepare_toolchain.ps1
 Скрипт:
 
 * скачивает **eRust 1.92.0** (Rust с патчами e3k для Vista/7 и target
-  `i686-win7-windows-msvc`) в `C:\eRust-1.92.0`; если есть `rustup`, делает
+  `i686-pc-windows-msvc`) в `C:\eRust-1.92.0`; если есть `rustup`, делает
   `rustup toolchain link eRust-1.92.0 C:\eRust-1.92.0`;
 * ищет в установленной Visual Studio x86-версию `Microsoft.VC143.CRT` и копирует
   в `C:\DEV\W32Redist\x86`: `vcruntime140.dll`, `msvcp140.dll`,
@@ -124,7 +124,7 @@ bash scripts/build-xp32.sh
 BUILD_INSTALLER=1 bash scripts/build-xp32.sh
 ```
 
-Артефакты лежат в `firefox-src/obj-i686-win7-windows-msvc/dist/`:
+Артефакты лежат в `firefox-src/obj-i686-pc-windows-msvc/dist/`:
 `bin/firefox.exe`, `bin/xul.dll`, zip-архив и installer (если собирали).
 
 > Первая сборка занимает десятки минут; LTO и jemalloc можно отключить в
@@ -159,9 +159,9 @@ gh run download -R <user>/firefox-xp32 -n firefox-xp32-win32
 
 ```powershell
 python scripts\check_pe.py `
-  firefox-src\obj-i686-win7-windows-msvc\dist\bin\firefox.exe `
-  firefox-src\obj-i686-win7-windows-msvc\dist\bin\xul.dll `
-  firefox-src\obj-i686-win7-windows-msvc\dist\bin\gkcodecs.dll
+  firefox-src\obj-i686-pc-windows-msvc\dist\bin\firefox.exe `
+  firefox-src\obj-i686-pc-windows-msvc\dist\bin\xul.dll `
+  firefox-src\obj-i686-pc-windows-msvc\dist\bin\gkcodecs.dll
 ```
 
 Скрипт должен показать `machine=0x014c`, `subsystem=5.01` и не выдать ошибок
@@ -202,7 +202,7 @@ python scripts\check_pe.py `
 |---|---|
 | `Patch does not apply` в `prepare_source.py` | Исходники не той ревизии/повреждены. Удалите `firefox-src` и повторите `python scripts\prepare_source.py all --force`. |
 | `Only clang-cl 19.0 or newer is supported` / нет `clang-cl` | Установите VS 2022 Build Tools и выполните `./mach bootstrap` в MozillaBuild; проверьте `which clang-cl`. |
-| `Cannot find rustc` / цель `i686-win7-windows-msvc` не найдена | Используется обычный rustc вместо eRust. Проверьте `which rustc` в MozillaBuild — должен быть `/c/eRust-1.92.0/bin/rustc.exe` (скрипт сборки добавляет его в PATH). |
+| `Cannot find rustc` / цель `i686-pc-windows-msvc` не найдена | Используется обычный rustc вместо eRust. Проверьте `which rustc` в MozillaBuild — должен быть `/c/eRust-1.92.0/bin/rustc.exe` (скрипт сборки добавляет его в PATH). |
 | Ошибка упаковки: нет `dwrwp.dll` | Не применён локальный патч `patches/local/0001-…`. Пересоздайте исходники через `prepare_source.py all --force` или примените патч вручную. |
 | Ошибка упаковки: нет `msvcp140_atomic_wait.dll` | В `WIN32_REDIST_DIR` не хватает DLL x86; скопируйте из `Microsoft.VC143.CRT` x86. |
 | `firefox.exe` не запускается на XP, «не найдена точка входа» / нет DLL | Проверьте `check_pe.py` на `firefox.exe`, `xul.dll`, `gkcodecs.dll`; убедитесь, что все поставляемые DLL лежат рядом с `firefox.exe`. |

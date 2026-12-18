@@ -9,10 +9,9 @@
   262 diff-файла (`Feodor2/`) + оверлей `media/ffvpx` (`ffvpx/`).
   Многие патчи — это реверты коммитов Mozilla, удаливших поддержку XP/Vista/7
   (вплоть до 2023–2026 годов), применённые поверх актуального кода.
-* Целевая платформа: `i686-win7-windows-msvc`, 32-битный PE32, подсистема
-  `5.01` (Windows XP). Это не стандартный `i686-pc-windows-msvc`: вариант
-  `win7` используется, потому что Rust std для него в patched-eRust содержит
-  fallback-реализации для старых Windows (см. ниже).
+* Целевая платформа: `i686-pc-windows-msvc`, 32-битный PE32, подсистема
+  `5.01` (Windows XP). Для сборки используется eRust 1.92.0: его std для
+  стандартного target содержит fallback-реализации для старых Windows (см. ниже).
 
 ## Как достигается совместимость с XP
 
@@ -56,8 +55,8 @@
    обновлённый ffmpeg-совместимый слой и XP-совместимые обходы (включая
    выключение части WMF/DXVA-путей, которые на XP недоступны).
 7. **Rust.** Используется eRust 1.92.0 — пересобранный Rust с патчами e3k
-   (`Rust<ver>win7.diff` + `Rust<ver>vista.diff`): target
-   `i686-win7-windows-msvc`, CRT/синхронизация без Vista+ API, fallback для
+   (`Rust<ver>win7.diff` + `Rust<ver>vista.diff`), применёнными к стандартному
+   target `i686-pc-windows-msvc`: CRT/синхронизация без Vista+ API, fallback для
    condvar/mutex/rwlock/once/thread parking. Обычный rustup-компилятор не
    подойдёт: в нём нет нужной реализации std для старой Windows.
 8. **Локальные исправления репозитория:**

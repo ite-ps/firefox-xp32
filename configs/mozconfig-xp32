@@ -1,15 +1,16 @@
 # Mozconfig for Firefox ESR 153.x built for Windows XP (32-bit, x86).
 #
-# Target: i686-win7-windows-msvc (vendor=win7 is the Rust target used by
-# REWORK's XP/Vista/7 compatibility port; patched compiler runtime and
-# w2kcompat make the resulting binaries load on Windows XP SP2/SP3).
+# Target: i686-pc-windows-msvc. eRust 1.92.0 is a patched Rust whose std for
+# this standard MSVC target contains the XP/Vista/7-compatible fallbacks
+# (originally from e3k's Rust win7/vista patches); w2kcompat and the other
+# REWORK fixes make the resulting binaries load on Windows XP SP2/SP3.
 #
 # Run inside MozillaBuild with:
 #   export MOZCONFIG=/path/to/firefox-xp32/configs/mozconfig-xp32
 #   cd firefox-src && ./mach build && ./mach package
 
 # x86 build
-ac_add_options --target=i686-win7-windows-msvc
+ac_add_options --target=i686-pc-windows-msvc
 ac_add_options --enable-bootstrap=no-update
 ac_add_options --disable-cargo-incremental
 
