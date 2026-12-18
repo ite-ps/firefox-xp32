@@ -49,6 +49,31 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
 * **Проверка:** `scripts/check_pe.py` проверяет PE32-бинарники на машину i386,
   версию подсистемы ≤ 5.01 и импорты API, отсутствующих в XP.
 
+## Сборка через GitHub Actions
+
+В репозитории есть workflow `.github/workflows/build-xp32.yml`
+(`workflow_dispatch`). Он собирает браузер на `windows-latest`:
+
+1. забирает исходники `mozilla-firefox/firefox` на коммите `da5b9b83d135`
+   через `actions/checkout`;
+2. применяет 262 патча REWORK и локальные исправления;
+3. ставит MozillaBuild, eRust 1.92.0 и готовит DLL (через `prepare_toolchain.ps1`);
+4. собирает `firefox.exe` (`XP32_FAST=1` по умолчанию — без LTO/WebRTC,
+   чтобы уложиться в лимит job; для полной сборки запустить с `fast=false`);
+5. выкладывает `dist/bin` и zip в артефакт `firefox-xp32-win32`.
+
+Запуск из CLI:
+
+```bash
+gh workflow run build-xp32.yml -R <user>/firefox-xp32 -f fast=true
+gh run watch -R <user>/firefox-xp32
+gh run download -R <user>/firefox-xp32 -n firefox-xp32-win32
+```
+
+Готовый репозиторий: <https://github.com/ite-ps/firefox-xp32/actions>.
+Ограничения: job limit GitHub — 6 часов, раннер 4 vCPU; полная сборка с LTO
+может не уложиться, поэтому CI по умолчанию использует `XP32_FAST=1`.
+
 ## Быстрый старт (на Windows 10/11 x64)
 
 Нужны: Visual Studio 2022 Build Tools (C++), Windows 11 SDK, Python 3.10+,

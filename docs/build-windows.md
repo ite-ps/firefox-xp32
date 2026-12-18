@@ -136,6 +136,25 @@ PGO в mozconfig поддержан по образцу r3dfox (`GEN_PGO=1` / `U
 рамках этого репозитория не проверялся; по умолчанию собирается обычный
 оптимизированный бинарник.
 
+Для быстрой сборки без LTO, WebRTC и `codegen-units=1` (используется в
+GitHub Actions) задайте перед сборкой `export XP32_FAST=1`.
+
+### Сборка в GitHub Actions
+
+Workflow `.github/workflows/build-xp32.yml` запускается вручную
+(`workflow_dispatch`) и делает всё автоматически на `windows-latest`:
+`actions/checkout` исходников Mozilla, применение патчей, установка MozillaBuild,
+eRust и DLL, сборка и загрузка артефакта `firefox-xp32-win32`. Для запуска из
+CLI установите GitHub CLI и выполните:
+
+```bash
+gh workflow run build-xp32.yml -R <user>/firefox-xp32 -f fast=true
+gh run watch -R <user>/firefox-xp32
+gh run download -R <user>/firefox-xp32 -n firefox-xp32-win32
+```
+
+`fast=false` включает LTO и WebRTC (может превысить лимит job в 6 часов).
+
 ## 5. Проверка результата
 
 ```powershell

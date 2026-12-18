@@ -41,9 +41,18 @@ if [ ! -d "$WIN32_REDIST_DIR" ]; then
     exit 1
 fi
 
-# Prefer eRust's rustc/cargo directly over rustup proxies.
+# Prefer eRust's rustc/cargo directly over rustup proxies.  Explicit RUSTC and
+# CARGO are required because mach/bootstrap may prepend ~/.cargo/bin (rustup
+# proxies) to PATH when running configure.
 export PATH="$ERUST_DIR/bin:$PATH"
-echo "[xp32] rustc: $(command -v rustc)"
+if command -v cygpath >/dev/null 2>&1; then
+    export RUSTC="$(cygpath -w "$ERUST_DIR/bin/rustc.exe")"
+    export CARGO="$(cygpath -w "$ERUST_DIR/bin/cargo.exe")"
+else
+    export RUSTC="$ERUST_DIR/bin/rustc.exe"
+    export CARGO="$ERUST_DIR/bin/cargo.exe"
+fi
+echo "[xp32] rustc: $(command -v rustc) ($RUSTC)"
 rustc --version
 echo "[xp32] MOZCONFIG=$MOZCONFIG"
 echo "[xp32] WIN32_REDIST_DIR=$WIN32_REDIST_DIR"
