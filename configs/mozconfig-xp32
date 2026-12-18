@@ -125,6 +125,11 @@ STL_COMPAT_FLAG="-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
 export CFLAGS="-Qunused-arguments -O2 -msse2 /clang:-O3 -ftrivial-auto-var-init=zero -fwrapv $STL_COMPAT_FLAG $CFLAGS"
 export CPPFLAGS="-Qunused-arguments -O2 -msse2 /clang:-O3 -ftrivial-auto-var-init=zero -fwrapv $STL_COMPAT_FLAG $CPPFLAGS"
 export CXXFLAGS="-Qunused-arguments -O2 -msse2 /clang:-O3 -ftrivial-auto-var-init=zero -fwrapv $STL_COMPAT_FLAG $CXXFLAGS"
+# Host (x64) tools built by cargo build scripts (glslopt, swgl, ...) need the
+# same STL workaround; they use HOST_CFLAGS/HOST_CXXFLAGS rather than CXXFLAGS.
+export HOST_CFLAGS="$STL_COMPAT_FLAG $HOST_CFLAGS"
+export HOST_CPPFLAGS="$STL_COMPAT_FLAG $HOST_CPPFLAGS"
+export HOST_CXXFLAGS="$STL_COMPAT_FLAG $HOST_CXXFLAGS"
 export LDFLAGS="/opt:REF,ICF"
 if test "$XP32_FAST" = "1"; then
     export RUSTFLAGS="-C target-cpu=athlon64 -C target-feature=+sse2 -C opt-level=2 -Z tune-cpu=athlon64"
