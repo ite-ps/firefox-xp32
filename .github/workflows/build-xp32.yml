@@ -23,13 +23,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache source tarball and eRust
+      - name: Cache eRust and downloaded tools
         uses: actions/cache@v4
         with:
           path: |
-            .cache
             C:\eRust-1.92.0
-          key: xp32-${{ runner.os }}-v1-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
+            C:\DEV\downloads
+          key: xp32-${{ runner.os }}-v2-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
 
       - name: Install MozillaBuild
         shell: pwsh
@@ -41,8 +41,10 @@ jobs:
       - name: Prepare Firefox source
         shell: pwsh
         run: |
-          python scripts/prepare_source.py all
-          if ($LASTEXITCODE -ne 0) { throw "prepare_source.py failed" }
+          python scripts/prepare_source.py fetch --git
+          if ($LASTEXITCODE -ne 0) { throw "git fetch failed" }
+          python scripts/prepare_source.py apply
+          if ($LASTEXITCODE -ne 0) { throw "prepare_source.py apply failed" }
           Get-ChildItem firefox-src -Force | Select-Object -First 15 Name
           Get-Content firefox-src\.xp32-patches-applied
 

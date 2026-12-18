@@ -30,6 +30,7 @@ OVERRIDE_PATCH_DIR = ROOT / "patches" / "overrides"
 LOCAL_PATCH_DIR = ROOT / "patches" / "local"
 
 UPSTREAM_COMMIT = "da5b9b83d135c4879b09f9e459ead7f6e8fc0e96"
+UPSTREAM_GIT_URL = "https://github.com/mozilla-firefox/firefox.git"
 TARBALL_URL = (
     "https://codeload.github.com/mozilla-firefox/firefox/tar.gz/"
     + UPSTREAM_COMMIT
@@ -122,6 +123,32 @@ def download(url: str, dest: Path) -> None:
         f"could not download {url}: {last_error}. "
         "Download the archive manually and pass it via --tarball."
     )
+
+
+def fetch_source_git(force: bool = False) -> None:
+    """Fetch the exact upstream commit with git (avoids codeload rate limits)."""
+    if SOURCE_DIR.exists() and not force:
+        marker = SOURCE_DIR / MARKER_SOURCE
+        if marker.exists() and marker.read_text().strip() == UPSTREAM_COMMIT:
+            log(f"source already present at {SOURCE_DIR}")
+            return
+        raise RuntimeError(
+            f"{SOURCE_DIR} exists but was not prepared by this script; "
+            "use --force to replace it"
+        )
+    if force and SOURCE_DIR.exists():
+        shutil.rmtree(SOURCE_DIR)
+    SOURCE_DIR.mkdir(parents=True, exist_ok=True)
+    run(["git", "init", "-q"], cwd=SOURCE_DIR)
+    run(["git", "remote", "add", "origin", UPSTREAM_GIT_URL], cwd=SOURCE_DIR)
+    log(f"fetching {UPSTREAM_COMMIT} via git (shallow)...")
+    run(["git", "fetch", "--depth", "1", "origin", UPSTREAM_COMMIT], cwd=SOURCE_DIR)
+    run(["git", "checkout", "-q", "FETCH_HEAD"], cwd=SOURCE_DIR)
+    # Drop the shallow pack after checkout; re-init a cheap empty repo for git apply.
+    shutil.rmtree(SOURCE_DIR / ".git")
+    run(["git", "init", "-q"], cwd=SOURCE_DIR)
+    (SOURCE_DIR / MARKER_SOURCE).write_text(UPSTREAM_COMMIT + "\n")
+    log(f"source checked out to {SOURCE_DIR}")
 
 
 def fetch_source(tarball: str | None = None, force: bool = False) -> None:
@@ -251,11 +278,19 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("step", choices=["fetch", "apply", "all"], nargs="?", default="all")
     ap.add_argument("--tarball", help="use an already downloaded source tarball")
+    ap.add_argument(
+        "--git",
+        action="store_true",
+        help="fetch source via git fetch --depth 1 instead of the codeload tarball",
+    )
     ap.add_argument("--force", action="store_true", help="replace firefox-src")
     args = ap.parse_args()
 
     if args.step in ("fetch", "all"):
-        fetch_source(args.tarball, args.force)
+        if args.git:
+            fetch_source_git(args.force)
+        else:
+            fetch_source(args.tarball, args.force)
     if args.step in ("apply", "all"):
         apply_patches()
     return 0
