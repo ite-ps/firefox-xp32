@@ -68,6 +68,17 @@ jobs:
           ./scripts/prepare_toolchain.ps1
           if ($LASTEXITCODE -ne 0) { throw "prepare_toolchain.ps1 failed" }
 
+      - name: Save toolchain cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            C:\FWDK-15
+            C:\rust9x
+            C:\DEV\downloads
+          key: xp32-${{ runner.os }}-v4-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
+
       - name: Locate clang-cl
         shell: pwsh
         run: |

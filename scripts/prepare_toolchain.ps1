@@ -114,6 +114,16 @@ function Install-Fwdk {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $vcLink) | Out-Null
         New-Item -ItemType Junction -Path $vcLink -Target $msvc | Out-Null
     }
+    # MSVC 14.16 predates the C++20 <version> header, but Firefox 153 includes
+    # it from mfbt/Attributes.h. It only needs to pull in yvals_core.h.
+    $versionHeader = Join-Path $msvc "include\version"
+    if (-not (Test-Path $versionHeader)) {
+        @"
+// Minimal C++20 <version> compatibility header for FWDK-15 MSVC 14.16.
+#pragma once
+#include <yvals_core.h>
+"@ | Set-Content -Path $versionHeader -Encoding ASCII
+    }
     Write-Host "[xp32] MSVC 14.16 headers: $msvc\include"
     Write-Host "[xp32] VC_PATH junction: $vcLink -> $msvc"
     Write-Host "[xp32] Windows SDK 10.0.19041: $sdk"
