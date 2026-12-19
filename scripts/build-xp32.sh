@@ -67,38 +67,6 @@ echo "[xp32] WIN32_REDIST_DIR=$WIN32_REDIST_DIR"
 echo "[xp32] WIN_UCRT_REDIST_DIR=$WIN_UCRT_REDIST_DIR"
 
 cd "$SRC"
-# VS2019 16.7 STL declares std::projected::operator* without a definition,
-# which clang-cl 21 rejects when the iterator/projection has internal linkage
-# (e.g. base::Contains(list<unique_ptr<AnonymousType>>, ..., &unique_ptr<T>::get)).
-# Give it an unevaluated-only definition in the restored toolchain copy.
-python3 - <<'PY' || echo "[xp32] warning: STL xutility patching failed"
-import os
-
-vc_path = os.environ.get("VC_PATH", r"C:\FWDK-15\VC\Tools\MSVC\14.50.35717")
-xutility = os.path.join(vc_path, "include", "xutility")
-old = "indirect_result_t<_Proj&, _It> operator*() const;"
-new = (
-    "indirect_result_t<_Proj&, _It> operator*() const "
-    "{ return _STD invoke(_STD declval<_Proj&>(), *_STD declval<_It&>()); }"
-)
-if os.path.isfile(xutility):
-    st = os.stat(xutility)
-    with open(xutility, "r", encoding="utf-8", errors="surrogateescape", newline="") as f:
-        text = f.read()
-    if old in text:
-        text = text.replace(old, new, 1)
-        with open(xutility, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
-            f.write(text)
-        # Keep the archive mtime so this header edit does not invalidate
-        # unchanged cached objects.
-        os.utime(xutility, ns=(st.st_atime_ns, st.st_mtime_ns))
-        print("[xp32] patched STL std::projected::operator* definition")
-    else:
-        print("[xp32] STL xutility already patched or layout changed")
-else:
-    print(f"[xp32] STL xutility not found at {xutility}")
-PY
-
 # The restored objdir cache still has the previous build's CLOBBER marker;
 # the fresh source checkout makes CLOBBER look newer, which would force a
 # full clobber. Mark the cached objdir as current (same source snapshot).
