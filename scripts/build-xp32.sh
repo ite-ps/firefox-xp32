@@ -112,6 +112,21 @@ try:
 except OSError:
     pass
 print(f"[xp32] re-touched {patched} local-patch file(s)")
+# Patched build/moz.build files look newer than generated backends; keep
+# the cached backends current so config.status is not re-run without the
+# bootstrapped Windows App SDK files in ~/.mozbuild.
+for name in (
+    "backend.RecursiveMakeBackend",
+    "backend.VisualStudioBackend",
+    "backend.ClangdBackend",
+    "config.status",
+):
+    path = os.path.join(objdir, name)
+    if os.path.isfile(path):
+        try:
+            os.utime(path, None)
+        except OSError:
+            pass
 PY
 fi
 ./mach build
