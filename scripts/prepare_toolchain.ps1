@@ -144,6 +144,47 @@ function Install-Fwdk {
 #include <yvals_core.h>
 "@ | Set-Content -Path $versionHeader -Encoding ASCII
     }
+
+    # VS2019 16.7 STL expects vcruntime.h from VS2019 (14.27). FWDK-15 ships
+    # the VS2017 14.16 vcruntime.h, so add the few macros the STL relies on.
+    $vcruntime = Join-Path $msvc "include\vcruntime.h"
+    $compatMarker = "xp32: STL 16.7 vcruntime compatibility"
+    if (-not (Select-String -Path $vcruntime -Pattern $compatMarker -SimpleMatch -Quiet)) {
+        @"
+
+// xp32: STL 16.7 vcruntime compatibility (FWDK-15 has the 14.16 vcruntime.h)
+#ifndef _HAS_CXX17
+#ifdef _MSVC_LANG
+#define _HAS_CXX17 (_MSVC_LANG > 201402L)
+#define _HAS_CXX20 (_MSVC_LANG > 201703L)
+#else
+#define _HAS_CXX17 0
+#define _HAS_CXX20 0
+#endif
+#endif
+#ifndef _HAS_NODISCARD
+#define _HAS_NODISCARD 1
+#endif
+#ifndef _NODISCARD
+#define _NODISCARD [[nodiscard]]
+#endif
+#ifndef _CRT_SATELLITE_1
+#define _CRT_SATELLITE_1
+#endif
+#ifndef _CRT_SATELLITE_2
+#define _CRT_SATELLITE_2
+#endif
+#ifndef _CRT_SATELLITE_CODECVT_IDS
+#define _CRT_SATELLITE_CODECVT_IDS
+#endif
+#ifndef _CRT_SATELLITE_CODECVT_IDS_NOIMPORT
+#define _CRT_SATELLITE_CODECVT_IDS_NOIMPORT
+#endif
+#ifndef _CRT_USE_WINAPI_FAMILY_DESKTOP_APP
+#define _CRT_USE_WINAPI_FAMILY_DESKTOP_APP 1
+#endif
+"@ | Add-Content -Path $vcruntime -Encoding ASCII
+    }
     Write-Host "[xp32] MSVC 14.16 headers: $msvc\include"
     Write-Host "[xp32] VC_PATH junction: $vcLink -> $msvc"
     Write-Host "[xp32] Windows SDK 10.0.19041: $sdk"
