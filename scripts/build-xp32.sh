@@ -72,18 +72,20 @@ cd "$SRC"
 # full clobber. Mark the cached objdir as current (same source snapshot).
 if [ -d obj-i686-rust9x-windows-msvc ]; then
   touch obj-i686-rust9x-windows-msvc/CLOBBER
-  # Cached objects preserve mtimes from the previous CI run while the fresh
-  # checkout gives every source file "now". Normalize unpatched sources to an
-  # old timestamp and only re-touch files changed by patches, so make rebuilds
-  # exactly what changed instead of the whole tree.
-  find "$SRC" -path "$SRC/.git" -prune -o -path "$SRC/obj-*" -prune \
-    -o -type f -exec touch -d '2021-01-01 00:00:00' {} + 2>/dev/null || true
+  # Cached objects keep old mtimes from the previous CI run while the fresh
+  # checkout gives every source file "now". Make all cached objects newer
+  # than the checkout, then re-touch only files changed by local patches so
+  # make/Cargo rebuild exactly what changed.
+  echo "[xp32] refreshing cached objdir mtimes..."
+  find obj-i686-rust9x-windows-msvc -type f -exec touch {} + || echo "[xp32] warning: objdir touch failed"
+  sleep 2
   if [ -f "$SRC/.xp32-patched-files" ]; then
     while IFS= read -r rel; do
       if [ -n "$rel" ] && [ -f "$SRC/$rel" ]; then
-        touch "$SRC/$rel" 2>/dev/null || true
+        touch "$SRC/$rel" || true
       fi
     done < "$SRC/.xp32-patched-files"
+    echo "[xp32] re-touched $(wc -l < "$SRC/.xp32-patched-files") local-patch file(s)"
   fi
 fi
 ./mach build
