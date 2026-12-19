@@ -1,0 +1,63 @@
+diff --git a/security/sandbox/chromium/base/containers/span.h b/security/sandbox/chromium/base/containers/span.h
+--- a/security/sandbox/chromium/base/containers/span.h
++++ b/security/sandbox/chromium/base/containers/span.h
+@@ -607,7 +607,8 @@
+           reinterpret_cast<uintptr_t>(to_address(other.begin()))) {
+         std::ranges::copy(other, begin());
+       } else {
+-        std::ranges::copy_backward(other, end());
++        std::copy_backward(std::ranges::begin(other),
++                             std::ranges::end(other), end());
+       }
+     }
+   }
+@@ -1125,7 +1126,8 @@
+           reinterpret_cast<uintptr_t>(to_address(other.begin()))) {
+         std::ranges::copy(other, begin());
+       } else {
+-        std::ranges::copy_backward(other, end());
++        std::copy_backward(std::ranges::begin(other),
++                             std::ranges::end(other), end());
+       }
+     }
+   }
+diff --git a/security/sandbox/chromium/base/strings/string_view_util.h b/security/sandbox/chromium/base/strings/string_view_util.h
+--- a/security/sandbox/chromium/base/strings/string_view_util.h
++++ b/security/sandbox/chromium/base/strings/string_view_util.h
+@@ -33,18 +33,18 @@
+ // constructor to avoid marking UNSAFE_BUFFERS.
+ constexpr auto as_string_view(span<const char> s) {
+   // SAFETY: legitimate spans are valid from `begin()` to `end()`.
+-  return UNSAFE_BUFFERS(std::string_view(s.begin(), s.end()));
++  return UNSAFE_BUFFERS(std::string_view(s.data(), s.size()));
+ }
+ constexpr auto as_string_view(span<const unsigned char> s) {
+   return as_string_view(as_chars(s));
+ }
+ constexpr auto as_string_view(span<const char16_t> s) {
+   // SAFETY: legitimate spans are valid from `begin()` to `end()`.
+-  return UNSAFE_BUFFERS(std::u16string_view(s.begin(), s.end()));
++  return UNSAFE_BUFFERS(std::u16string_view(s.data(), s.size()));
+ }
+ constexpr auto as_string_view(span<const wchar_t> s) {
+   // SAFETY: legitimate spans are valid from `begin()` to `end()`.
+-  return UNSAFE_BUFFERS(std::wstring_view(s.begin(), s.end()));
++  return UNSAFE_BUFFERS(std::wstring_view(s.data(), s.size()));
+ }
+ 
+ }  // namespace base
+diff --git a/mozglue/misc/PreXULSkeletonUI.cpp b/mozglue/misc/PreXULSkeletonUI.cpp
+--- a/mozglue/misc/PreXULSkeletonUI.cpp
++++ b/mozglue/misc/PreXULSkeletonUI.cpp
+@@ -8,6 +8,11 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <dwmapi.h>
++
++// Windows SDK 10.0.19041 (FWDK-15) predates this Windows 11 DWM attribute.
++#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
++#  define DWMWA_USE_IMMERSIVE_DARK_MODE 20
++#endif
+ #include <math.h>
+ #include <limits.h>
+ #include <cmath>
