@@ -247,3 +247,16 @@ diff --git a/security/sandbox/chromium/base/files/file_path.cc b/security/sandbo
      }
    }
    return FilePath(copy);
+diff --git a/gfx/skia/skia/src/pdf/SkPDFTag.cpp b/gfx/skia/skia/src/pdf/SkPDFTag.cpp
+--- a/gfx/skia/skia/src/pdf/SkPDFTag.cpp
++++ b/gfx/skia/skia/src/pdf/SkPDFTag.cpp
+@@ -489,7 +489,8 @@
+         }
+         if (childSpans.size() > 1) {
+             std::optional<ContentIndex> minFirstAfter;
+-            for (auto&& childSpan : std::views::reverse(childSpans)) {
++            for (size_t i = childSpans.size(); i-- > 0;) {
++                auto&& childSpan = childSpans[i];
+                 if (childSpan.fContentSpan.empty()) {
+                     // Let empty child spans remain empty
+                     continue;
