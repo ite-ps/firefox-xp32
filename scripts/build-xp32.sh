@@ -71,11 +71,16 @@ cd "$SRC"
 # the fresh source checkout makes CLOBBER look newer, which would force a
 # full clobber. Mark the cached objdir as current (same source snapshot).
 if [ -d obj-i686-rust9x-windows-msvc ]; then
+  # A fresh runner has an empty ~/.mozbuild: run configure to install the
+  # bootstrapped toolchains (mozmake, cbindgen, node, winappsdk, ...) and
+  # refresh generated config files before we normalize objdir mtimes.
+  ./mach configure
   # Cached objects keep old mtimes from the previous CI run while the fresh
   # checkout gives every source file "now". Make all cached objects newer
   # than the checkout, then re-touch only files changed by local patches so
   # make/Cargo rebuild exactly what changed. Use Python for the walk because
   # MSYS2 fork() is unreliable in MozillaBuild.
+  sleep 1
   echo "[xp32] refreshing cached objdir mtimes..."
   python3 - <<'PY' || echo "[xp32] warning: objdir mtime refresh failed"
 import os
