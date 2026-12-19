@@ -315,3 +315,141 @@ diff --git a/security/sandbox/chromium/base/containers/contains.h b/security/san
  }
  
  }  // namespace base
+diff --git a/dom/svg/SVGAnimatedLength.cpp b/dom/svg/SVGAnimatedLength.cpp
+--- a/dom/svg/SVGAnimatedLength.cpp
++++ b/dom/svg/SVGAnimatedLength.cpp
+@@ -681,7 +681,8 @@
+     endValue = aEnd.ConvertUnits(aStart);
+   }
+   aResult.mElement = aEnd.mElement;
+-  aResult.mValue = std::lerp(startValue, endValue, aUnitDistance);
++  aResult.mValue =
++      std::lerp(startValue, endValue, static_cast<float>(aUnitDistance));
+ }
+ 
+ }  // namespace mozilla
+diff --git a/dom/svg/SVGViewBoxSMILType.cpp b/dom/svg/SVGViewBoxSMILType.cpp
+--- a/dom/svg/SVGViewBoxSMILType.cpp
++++ b/dom/svg/SVGViewBoxSMILType.cpp
+@@ -118,10 +118,12 @@
+ 
+   SVGViewBox* current = static_cast<SVGViewBox*>(aResult.mU.mPtr);
+ 
+-  float x = std::lerp(start->x, end->x, aUnitDistance);
+-  float y = std::lerp(start->y, end->y, aUnitDistance);
+-  float width = std::lerp(start->width, end->width, aUnitDistance);
+-  float height = std::lerp(start->height, end->height, aUnitDistance);
++  float x = std::lerp(start->x, end->x, static_cast<float>(aUnitDistance));
++  float y = std::lerp(start->y, end->y, static_cast<float>(aUnitDistance));
++  float width =
++      std::lerp(start->width, end->width, static_cast<float>(aUnitDistance));
++  float height =
++      std::lerp(start->height, end->height, static_cast<float>(aUnitDistance));
+ 
+   *current = SVGViewBox(x, y, width, height);
+ 
+diff --git a/dom/svg/SVGNumberPairSMILType.cpp b/dom/svg/SVGNumberPairSMILType.cpp
+--- a/dom/svg/SVGNumberPairSMILType.cpp
++++ b/dom/svg/SVGNumberPairSMILType.cpp
+@@ -82,10 +82,12 @@
+   MOZ_ASSERT(aStartVal.mType == this, "Unexpected types for interpolation");
+   MOZ_ASSERT(aResult.mType == this, "Unexpected result type");
+ 
+-  aResult.mU.mNumberPair[0] = std::lerp(
+-      aStartVal.mU.mNumberPair[0], aEndVal.mU.mNumberPair[0], aUnitDistance);
+-  aResult.mU.mNumberPair[1] = std::lerp(
+-      aStartVal.mU.mNumberPair[1], aEndVal.mU.mNumberPair[1], aUnitDistance);
++  aResult.mU.mNumberPair[0] =
++      std::lerp(aStartVal.mU.mNumberPair[0], aEndVal.mU.mNumberPair[0],
++                static_cast<float>(aUnitDistance));
++  aResult.mU.mNumberPair[1] =
++      std::lerp(aStartVal.mU.mNumberPair[1], aEndVal.mU.mNumberPair[1],
++                static_cast<float>(aUnitDistance));
+   return NS_OK;
+ }
+ 
+diff --git a/dom/svg/SVGIntegerPairSMILType.cpp b/dom/svg/SVGIntegerPairSMILType.cpp
+--- a/dom/svg/SVGIntegerPairSMILType.cpp
++++ b/dom/svg/SVGIntegerPairSMILType.cpp
+@@ -80,9 +80,11 @@
+   MOZ_ASSERT(aResult.mType == this, "Unexpected result type");
+ 
+   aResult.mU.mIntPair[0] = NS_lround(std::lerp(
+-      aStartVal.mU.mIntPair[0], aEndVal.mU.mIntPair[0], aUnitDistance));
++      static_cast<double>(aStartVal.mU.mIntPair[0]),
++      static_cast<double>(aEndVal.mU.mIntPair[0]), aUnitDistance));
+   aResult.mU.mIntPair[1] = NS_lround(std::lerp(
+-      aStartVal.mU.mIntPair[1], aEndVal.mU.mIntPair[1], aUnitDistance));
++      static_cast<double>(aStartVal.mU.mIntPair[1]),
++      static_cast<double>(aEndVal.mU.mIntPair[1]), aUnitDistance));
+   return NS_OK;
+ }
+ 
+diff --git a/dom/svg/SVGOrientSMILType.cpp b/dom/svg/SVGOrientSMILType.cpp
+--- a/dom/svg/SVGOrientSMILType.cpp
++++ b/dom/svg/SVGOrientSMILType.cpp
+@@ -123,8 +123,9 @@
+     return NS_ERROR_FAILURE;
+   }
+ 
+-  float result = std::lerp(ValueInDegrees(aStartVal), ValueInDegrees(aEndVal),
+-                           aUnitDistance);
++  float result =
++      std::lerp(ValueInDegrees(aStartVal), ValueInDegrees(aEndVal),
++                static_cast<float>(aUnitDistance));
+ 
+   // we use the unit of the nearest value for the result:
+   if (aUnitDistance > 0.5) {
+diff --git a/dom/svg/SVGNumberListSMILType.cpp b/dom/svg/SVGNumberListSMILType.cpp
+--- a/dom/svg/SVGNumberListSMILType.cpp
++++ b/dom/svg/SVGNumberListSMILType.cpp
+@@ -193,7 +193,7 @@
+   }
+   std::transform(start.begin(), start.end(), end.begin(), result.begin(),
+                  [&aUnitDistance](float s, float e) {
+-                   return std::lerp(s, e, aUnitDistance);
++                   return std::lerp(s, e, static_cast<float>(aUnitDistance));
+                  });
+   return NS_OK;
+ }
+diff --git a/dom/svg/SVGMotionSMILType.cpp b/dom/svg/SVGMotionSMILType.cpp
+--- a/dom/svg/SVGMotionSMILType.cpp
++++ b/dom/svg/SVGMotionSMILType.cpp
+@@ -385,8 +385,8 @@
+   }
+ 
+   // Get the interpolated distance along our path.
+-  float resultDist =
+-      std::lerp(startDist, endParams.mDistToPoint, aUnitDistance);
++  float resultDist = std::lerp(startDist, endParams.mDistToPoint,
++                               static_cast<float>(aUnitDistance));
+ 
+   // Construct the intermediate result segment, and put it in our outparam.
+   // AppendElement has guaranteed success here, since InitValue() allocates
+diff --git a/dom/svg/SVGLengthListSMILType.cpp b/dom/svg/SVGLengthListSMILType.cpp
+--- a/dom/svg/SVGLengthListSMILType.cpp
++++ b/dom/svg/SVGLengthListSMILType.cpp
+@@ -266,7 +266,8 @@
+       s = start[i].GetValueInCurrentUnits();
+       e = end[i].GetValueInSpecifiedUnit(unit, start.Element(), start.Axis());
+     }
+-    result[i].SetValueAndUnit(std::lerp(s, e, aUnitDistance), unit);
++    result[i].SetValueAndUnit(
++        std::lerp(s, e, static_cast<float>(aUnitDistance)), unit);
+   }
+ 
+   // In the case that start.Length() != end.Length(), one of the following
+diff --git a/dom/svg/SVGTransformListSMILType.cpp b/dom/svg/SVGTransformListSMILType.cpp
+--- a/dom/svg/SVGTransformListSMILType.cpp
++++ b/dom/svg/SVGTransformListSMILType.cpp
+@@ -208,8 +208,8 @@
+     const SVGTransformSMILData& startTransform = startTransforms[0];
+     if (startTransform.TransformType() == endTransform.TransformType()) {
+       for (size_t i = 0; i < newParams.size(); ++i) {
+-        newParams[i] =
+-            std::lerp(startTransform[i], endTransform[i], aUnitDistance);
++        newParams[i] = std::lerp(startTransform[i], endTransform[i],
++                                 static_cast<float>(aUnitDistance));
+       }
+       transformed = true;
+     }
