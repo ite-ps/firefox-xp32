@@ -332,6 +332,15 @@ def apply_patches() -> None:
     order = list(reversed(hashes))
     log(f"applying {len(order)} REWORK patches (reverse commit_hashes.txt order)...")
     applied = []
+    patched_files: set[str] = set()
+
+    def record_patch_files(patch_path: Path) -> None:
+        for line in patch_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("+++ b/"):
+                name = line[6:].strip()
+                if name and name != "/dev/null":
+                    patched_files.add(name)
+
     for idx, h in enumerate(order, 1):
         override = OVERRIDE_PATCH_DIR / f"{h}.diff"
         diff = override if override.is_file() else FEODOR2_DIR / f"{h}.diff"
@@ -341,6 +350,7 @@ def apply_patches() -> None:
             log(f"failed at patch {idx}/{len(order)}: {h}.diff")
             log("patches applied before failure: " + " ".join(applied))
             raise
+        record_patch_files(diff)
         applied.append(h)
         if idx % 25 == 0 or idx == len(order):
             log(f"  {idx}/{len(order)} patches applied")
@@ -362,6 +372,11 @@ def apply_patches() -> None:
         for p in local:
             log(f"  {p.name}")
             git_apply(SOURCE_DIR, p, check_first=True)
+            record_patch_files(p)
+
+    (SOURCE_DIR / ".xp32-patched-files").write_text(
+        "\n".join(sorted(patched_files)) + "\n", encoding="utf-8"
+    )
 
     all_patches = [OVERRIDE_PATCH_DIR / f"{h}.diff" if (OVERRIDE_PATCH_DIR / f"{h}.diff").is_file() else FEODOR2_DIR / f"{h}.diff" for h in order]
     all_patches += local
