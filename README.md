@@ -39,16 +39,21 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
   * `patches/local/0001-fix-directwrite-wrapper-filename.patch` — REWORK
     ожидает `dwrwp.dll`, а XP-совместимый DirectWrite wrapper из
     `dwrite_w2k.zip` называется `dwrwrp.dll`; манифест и `build/win32/moz.build`
-    исправлены на реальное имя.
+    исправлены на реальное имя;
+  * `patches/local/0002-vs2019-16.7-cxx20-compat.patch` — совместимость кода
+    Firefox/Chromium со STL VS2019 16.7 и Windows SDK 10.0.19041
+    (`std::ranges::copy_backward`, `std::ranges::remove*`, `string_view` из
+    span, `DWMWA_USE_IMMERSIVE_DARK_MODE`, `constexpr std::string`).
 * **Конфигурация сборки:** `configs/mozconfig-xp32` (target
   `i686-rust9x-windows-msvc`, отключены accessibility, backgroundtasks,
   crashreporter, updater и др.; включены jemalloc/ffvpx-пути, LTO — в полном
   режиме).
 * **Toolchain:** `scripts/prepare_toolchain.ps1` — FWDK-15 (MSVC 14.16 —
-  последние XP-совместимые STL/заголовки и runtime DLL, Windows SDK 10.0.19041),
-  rust9x 1.100.1 (Rust с ported std для Windows 9x/2000/XP/Vista, target
-  `i686-rust9x-windows-msvc`) и UCRT/DirectWrite с XP-совместимыми
-  `ucrtbase.dll`, `DWrite.dll`, `dwrwrp.dll`.
+  последние XP-совместимые runtime DLL и Windows SDK 10.0.19041), overlay
+  C++20-заголовков STL VS2019 16.7 (последний XP-совместимый CRT) с
+  compat-макросами для `vcruntime.h`, rust9x 1.100.1 (Rust с ported std для
+  Windows 9x/2000/XP/Vista, target `i686-rust9x-windows-msvc`) и UCRT/DirectWrite
+  с XP-совместимыми `ucrtbase.dll`, `DWrite.dll`, `dwrwrp.dll`.
 * **Проверка:** `scripts/check_pe.py` проверяет PE32-бинарники на машину i386,
   версию подсистемы ≤ 5.01 и импорты API, отсутствующих в XP.
 

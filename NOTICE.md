@@ -29,6 +29,9 @@ EnlyzeWinCompatLib, Copyright (c) 2021 Colin Finck, ENLYZE GmbH, лицензи�
 * **rust9x 1.100.1** (`i686-rust9x-windows-msvc`) —
   <https://github.com/rust9x/rust/releases/tag/rust9x-1.100.1-v1>
   (форк Rust, MIT/Apache-2.0).
+* **Microsoft STL vs-2019-16.7** (только заголовки STL, overlay на FWDK-15) —
+  <https://github.com/microsoft/STL/releases/tag/vs-2019-16.7>
+  (MIT with LLVM Exception).
 * **dwrite_w2k.zip** (`DWrite.dll`, `dwrwrp.dll`, `ucrtbase.dll`) —
   <https://github.com/mjd7989/Chromium-for-windows-2000/releases/tag/150.0.7871.253>
 
@@ -39,4 +42,6 @@ EnlyzeWinCompatLib, Copyright (c) 2021 Colin Finck, ENLYZE GmbH, лицензи�
 * `patches/local/0001-fix-directwrite-wrapper-filename.patch` — исправление
   `dwrwp.dll` → `dwrwrp.dll` в `browser/installer/package-manifest.in` и
   `build/win32/moz.build`.
+* `patches/local/0002-vs2019-16.7-cxx20-compat.patch` — мелкие правки
+  Chromium/sandbox и `PreXULSkeletonUI.cpp` под STL 16.7 / SDK 19041.
 * `configs/`, `scripts/`, `docs/` — инфраструктура сборки и проверки.

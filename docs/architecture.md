@@ -64,9 +64,17 @@
    После применения REWORK-патчей `prepare_source.py` обновляет
    `.cargo-checksum.json` у 17 изменённых vendored-крейтов (`third_party/rust/*`),
    чтобы штатный Cargo не ругался на несовпадение контрольных сумм.
-8. **C/C++ toolchain.** Используются FWDK-15 (MSVC 14.16 headers/libs,
+8. **C/C++ toolchain.** Используются FWDK-15 (MSVC 14.16-библиотеки,
    Windows SDK 10.0.19041) и clang-cl 21 из Mozilla toolchain; в mozconfig
-   передаются `VC_PATH`/`WINDOWSSDKDIR`. Runtime DLL `msvcp140.dll`,
+   передаются `VC_PATH` (junction `FWDK-15\VC\Tools\MSVC\14.50.35717` →
+   `MSVC15`, чтобы configure выставил `MSVS_VERSION`) и `WINDOWSSDKDIR`.
+   Поверх заголовков MSVC 14.16 накладывается STL из **VS2019 16.7** — в нём
+   уже есть нужные C++20-заголовки (`<bit>`, `<span>`, `<concepts>`,
+   `<compare>`, `<ranges>`, `<version>`), но `std::mutex`/
+   `std::condition_variable` всё ещё используют XP-совместимые экспорты
+   `msvcp140.dll` (`_Mtx_*`/`_Cnd_*`), а не SRW-блокировки. Недостающие в
+   `vcruntime.h` 14.16 макросы (`_HAS_CXX17/20`, `_NODISCARD`,
+   `_CRT_SATELLITE_*`) добавляются скриптом. Runtime DLL `msvcp140.dll`,
    `vcruntime140.dll`, `concrt140.dll` — версии 14.16 (последние с поддержкой
    XP), `ucrtbase.dll` — XP-вариант из `dwrite_w2k.zip`. Это устраняет
    статические импорты SRW/condvar из современного STL и `msvcp140.dll`.
@@ -74,7 +82,11 @@
    * `patches/overrides/5e4ff4aeae…diff` — удалены 16 дублирующихся файловых
      секций (оригинальный diff применялся дважды к одним и тем же файлам и
      гарантированно ломал `git apply`);
-   * `patches/local/0001-…patch` — исправление имени `dwrwrp.dll`.
+   * `patches/local/0001-…patch` — исправление имени `dwrwrp.dll`;
+   * `patches/local/0002-vs2019-16.7-cxx20-compat.patch` — адаптация
+     Chromium/sandbox и `PreXULSkeletonUI` к возможностям STL 16.7 и SDK
+     19041 (`copy_backward`, `ranges::remove*`, `string_view`, `constexpr
+     std::string`, `DWMWA_USE_IMMERSIVE_DARK_MODE`).
 
 ## Что отключено/упрощено и почему
 
