@@ -67,6 +67,12 @@ echo "[xp32] WIN32_REDIST_DIR=$WIN32_REDIST_DIR"
 echo "[xp32] WIN_UCRT_REDIST_DIR=$WIN_UCRT_REDIST_DIR"
 
 cd "$SRC"
+# The restored objdir cache still has the previous build's CLOBBER marker;
+# the fresh source checkout makes CLOBBER look newer, which would force a
+# full clobber. Mark the cached objdir as current (same source snapshot).
+if [ -d obj-i686-rust9x-windows-msvc ]; then
+  touch obj-i686-rust9x-windows-msvc/CLOBBER
+fi
 ./mach build
 ./mach package
 
