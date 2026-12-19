@@ -1,0 +1,14 @@
+diff --git a/testing/mozbase/mozprocess/mozprocess/processhandler.py b/testing/mozbase/mozprocess/mozprocess/processhandler.py
+index fc68d4e..65809e0 100644
+--- a/testing/mozbase/mozprocess/mozprocess/processhandler.py
++++ b/testing/mozbase/mozprocess/mozprocess/processhandler.py
+@@ -142,6 +142,9 @@ class ProcessHandlerMixin:
+             if sys.version_info.minor >= 6 and universal_newlines:
+                 kwargs["universal_newlines"] = universal_newlines
+                 kwargs["encoding"] = encoding
++                # Toolchain output on Windows can contain non-UTF-8 bytes
++                # (e.g. localized compiler diagnostics); never crash the reader.
++                kwargs["errors"] = "replace"
+             try:
+                 subprocess.Popen.__init__(self, args, **kwargs)
+             except OSError:
