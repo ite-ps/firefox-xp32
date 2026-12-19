@@ -11,7 +11,9 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -267,6 +269,55 @@ def read_hashes() -> list[str]:
     return hashes
 
 
+def update_rust_checksums(patches: list[Path]) -> None:
+    """Refresh .cargo-checksum.json for patched vendored Rust crates.
+
+    REWORK patches modify a handful of files under third_party/rust/. Cargo
+    verifies vendored file hashes and refuses to build when they differ, so we
+    update the checksum entries for exactly the files touched by the patches.
+    """
+    changed: set[str] = set()
+    for p in patches:
+        text = p.read_text(encoding="utf-8", errors="ignore")
+        for m in re.finditer(
+            r"^(?:diff --git a/|[-+]{3} [ab]/)(third_party/rust/[^\s]+)", text, re.M
+        ):
+            changed.add(m.group(1).strip())
+
+    updated = 0
+    missing = 0
+    for rel in sorted(changed):
+        parts = rel.split("/")
+        if len(parts) < 4 or parts[0] != "third_party" or parts[1] != "rust":
+            continue
+        crate = parts[2]
+        inner = "/".join(parts[3:])
+        crate_dir = SOURCE_DIR / "third_party" / "rust" / crate
+        cs_path = crate_dir / ".cargo-checksum.json"
+        if not cs_path.is_file():
+            missing += 1
+            continue
+        data = json.loads(cs_path.read_text(encoding="utf-8"))
+        files = data.setdefault("files", {})
+        target = crate_dir / inner
+        if target.is_file():
+            digest = sha256_file(target)
+            if files.get(inner) != digest:
+                files[inner] = digest
+                updated += 1
+        elif inner in files:
+            del files[inner]
+            updated += 1
+        cs_path.write_text(
+            json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    log(
+        f"updated Cargo checksums for {updated} patched vendored file(s)"
+        + (f" ({missing} crate(s) without .cargo-checksum.json skipped)" if missing else "")
+    )
+
+
 def apply_patches() -> None:
     marker = SOURCE_DIR / MARKER_SOURCE
     if not marker.exists() or marker.read_text().strip() != UPSTREAM_COMMIT:
@@ -304,12 +355,17 @@ def apply_patches() -> None:
         ignore=shutil.ignore_patterns("changes.patch"),
     )
 
+    local: list[Path] = []
     if LOCAL_PATCH_DIR.is_dir():
         local = sorted(LOCAL_PATCH_DIR.glob("*.patch"))
         log(f"applying {len(local)} local patch(es)...")
         for p in local:
             log(f"  {p.name}")
             git_apply(SOURCE_DIR, p, check_first=True)
+
+    all_patches = [OVERRIDE_PATCH_DIR / f"{h}.diff" if (OVERRIDE_PATCH_DIR / f"{h}.diff").is_file() else FEODOR2_DIR / f"{h}.diff" for h in order]
+    all_patches += local
+    update_rust_checksums(all_patches)
 
     (SOURCE_DIR / MARKER_PATCHES).write_text(
         f"rework=153.10.0+{UPSTREAM_COMMIT}\nupstream_patches={len(order)}\n"

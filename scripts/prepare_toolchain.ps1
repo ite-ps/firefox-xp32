@@ -4,27 +4,34 @@
   Prepares the Windows toolchain files needed to build Firefox for Windows XP x86.
 
 .DESCRIPTION
-  1. Downloads and unpacks eRust 1.92.0 (XP/Vista/7 compatible Rust toolchain)
-     and links it into rustup if rustup is installed.
-  2. Prepares C:\DEV\W32Redist\x86 from the Visual C++ x86 redistributable.
-  3. Prepares C:\DEV\UCRTRedist\r86 from the Windows SDK UCRT x86 files,
-     replacing ucrtbase.dll and adding DWrite.dll + dwrwrp.dll from the
-     XP-compatible DirectWrite package (mjd7989's dwrite_w2k.zip).
+  1. Downloads and unpacks FWDK-15 (MSVC 14.16 / VS2017 headers, import libs,
+     XP-compatible CRT DLLs, and Windows SDK 10.0.19041) into C:\FWDK-15.
+  2. Downloads and unpacks the prebuilt rust9x 1.100.1 toolchain
+     (i686-rust9x-windows-msvc) into C:\rust9x.
+  3. Prepares C:\DEV\W32Redist\x86 from FWDK's MSVC 14.16 redist (these are
+     the last VC++ runtime DLLs compatible with Windows XP) plus
+     msvcp140_atomic_wait.dll from the installed Visual Studio redist.
+  4. Prepares C:\DEV\UCRTRedist\r86 from FWDK's x86 UCRT API sets, replacing
+     ucrtbase.dll and adding DWrite.dll + dwrwrp.dll from the XP-compatible
+     DirectWrite package (mjd7989's dwrite_w2k.zip).
 
-  Run this from an elevated or normal PowerShell; only writes under -DepsRoot
-  (default C:\DEV) and -ERustDir (default C:\eRust-1.92.0).
+  Run from an elevated or normal PowerShell. Only writes under -DepsRoot
+  (default C:\DEV), -FwdkDir (C:\FWDK-15) and -Rust9xDir (C:\rust9x).
 #>
 param(
-    [string]$ERustDir = "C:\eRust-1.92.0",
+    [string]$FwdkDir = "C:\FWDK-15",
+    [string]$Rust9xDir = "C:\rust9x",
     [string]$DepsRoot = "C:\DEV",
-    [switch]$SkipERust,
+    [switch]$SkipFwdk,
+    [switch]$SkipRust9x,
     [switch]$SkipDlls
 )
 
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$ERustUrl = "https://github.com/Eclipse-Community/eRust/releases/download/e1.92.0/eRust-1.92.0.7z"
+$FwdkUrl = "https://archive.org/download/funny-windows-development-kit/FWDK-15.7z"
+$Rust9xUrl = "https://github.com/rust9x/rust/releases/download/rust9x-1.100.1-v1/rust9x-1.100.1-v1-x86_64-pc-windows-msvc.7z"
 $DWriteUrl = "https://github.com/mjd7989/Chromium-for-windows-2000/releases/download/150.0.7871.253/dwrite_w2k.zip"
 $Downloads = Join-Path $DepsRoot "downloads"
 $W32Redist = Join-Path $DepsRoot "W32Redist\x86"
@@ -39,7 +46,19 @@ function Get-FileCached {
         return
     }
     Write-Host "[xp32] downloading $Url"
-    Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Dest
+    $attempt = 0
+    while ($true) {
+        $attempt++
+        try {
+            Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Dest
+            return
+        } catch {
+            if (Test-Path $Dest) { Remove-Item -Force $Dest -ErrorAction SilentlyContinue }
+            if ($attempt -ge 3) { throw }
+            Write-Warning "[xp32] download failed ($_); retry $attempt/3 in 10s"
+            Start-Sleep -Seconds 10
+        }
+    }
 }
 
 function Expand-SevenZip {
@@ -57,33 +76,44 @@ function Expand-SevenZip {
             if (Test-Path $p) { $sevenZip = $p; break }
         }
     }
-
-    if ($sevenZip) {
-        Write-Host "[xp32] extracting with $sevenZip"
-        & $sevenZip x -y "-o$Dest" $Archive | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to extract $Archive" }
-        return
+    if (-not $sevenZip) {
+        throw "7-Zip (7z.exe) is required to extract $Archive. Install 7-Zip and re-run this script."
     }
-
-    # Windows 10+ ships bsdtar which understands 7z archives.
-    $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
-    if ($tar) {
-        Write-Host "[xp32] extracting with tar.exe"
-        & $tar.Source -xf $Archive -C $Dest
-        if ($LASTEXITCODE -ne 0) { throw "tar.exe failed to extract $Archive" }
-        return
-    }
-    throw "No 7-Zip or tar.exe found. Install 7-Zip and re-run this script."
+    Write-Host "[xp32] extracting $Archive -> $Dest"
+    & $sevenZip x -y "-o$Dest" $Archive | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "7-Zip failed to extract $Archive" }
 }
 
-function Install-ERust {
-    $archive = Join-Path $Downloads "eRust-1.92.0.7z"
-    if (-not (Test-Path (Join-Path $ERustDir "bin\rustc.exe"))) {
-        Get-FileCached -Url $ERustUrl -Dest $archive
-        Write-Host "[xp32] extracting eRust to $ERustDir"
-        $tmp = Join-Path $Downloads "erust-extract"
+function Install-Fwdk {
+    $msvc = Join-Path $FwdkDir "MSVC15"
+    $sdk = Join-Path $FwdkDir "Windows Kits\10"
+    if (-not (Test-Path (Join-Path $msvc "include\yvals_core.h")) -or
+        -not (Test-Path (Join-Path $sdk "Include\10.0.19041.0\um\windows.h"))) {
+        $archive = Join-Path $Downloads "FWDK-15.7z"
+        Get-FileCached -Url $FwdkUrl -Dest $archive
+        Expand-SevenZip -Archive $archive -Dest $FwdkDir
+        # Archive normally has MSVC15/ and Windows Kits/ at its root; handle a wrapper dir too.
+        $inner = Join-Path $FwdkDir "FWDK-15"
+        if (-not (Test-Path (Join-Path $msvc "include\yvals_core.h")) -and (Test-Path (Join-Path $inner "MSVC15"))) {
+            Get-ChildItem -Force $inner | Move-Item -Destination $FwdkDir -Force
+            Remove-Item -Recurse -Force $inner -ErrorAction SilentlyContinue
+        }
+        if (-not (Test-Path (Join-Path $msvc "include\yvals_core.h"))) {
+            throw "FWDK-15 extraction failed: $msvc\include\yvals_core.h not found (check disk space)"
+        }
+    } else {
+        Write-Host "[xp32] FWDK-15 already present: $FwdkDir"
+    }
+    Write-Host "[xp32] MSVC 14.16 headers: $msvc\include"
+    Write-Host "[xp32] Windows SDK 10.0.19041: $sdk"
+}
+
+function Install-Rust9x {
+    if (-not (Test-Path (Join-Path $Rust9xDir "bin\rustc.exe"))) {
+        $archive = Join-Path $Downloads "rust9x-1.100.1-v1-x86_64-pc-windows-msvc.7z"
+        Get-FileCached -Url $Rust9xUrl -Dest $archive
+        $tmp = Join-Path $Downloads "rust9x-extract"
         Expand-SevenZip -Archive $archive -Dest $tmp
-        # Archive may contain bin/ at top level or inside a single wrapper dir.
         $root = $tmp
         if (-not (Test-Path (Join-Path $tmp "bin\rustc.exe"))) {
             $sub = Get-ChildItem -Path $tmp -Directory | Select-Object -First 1
@@ -92,120 +122,84 @@ function Install-ERust {
             }
         }
         if (-not (Test-Path (Join-Path $root "bin\rustc.exe"))) {
-            throw "eRust archive does not contain bin\rustc.exe"
+            throw "rust9x archive does not contain bin\rustc.exe"
         }
-        if (Test-Path $ERustDir) { Remove-Item -Recurse -Force $ERustDir }
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ERustDir) | Out-Null
-        Move-Item -Path $root -Destination $ERustDir
+        if (Test-Path $Rust9xDir) { Remove-Item -Recurse -Force $Rust9xDir }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Rust9xDir) | Out-Null
+        Move-Item -Path $root -Destination $Rust9xDir
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     } else {
-        Write-Host "[xp32] eRust already present: $ERustDir"
+        Write-Host "[xp32] rust9x already present: $Rust9xDir"
     }
-
-    $rustc = Join-Path $ERustDir "bin\rustc.exe"
+    $rustc = Join-Path $Rust9xDir "bin\rustc.exe"
     & $rustc --version
-
-    $rustup = Get-Command rustup -ErrorAction SilentlyContinue
-    if ($rustup) {
-        Write-Host "[xp32] linking eRust toolchain into rustup"
-        & rustup toolchain link "eRust-1.92.0" $ERustDir | Out-Null
-    } else {
-        Write-Host "[xp32] rustup not found; build script prepends $ERustDir\bin to PATH instead"
+    $stdDir = Join-Path $Rust9xDir "lib\rustlib\i686-rust9x-windows-msvc\lib"
+    if (-not (Test-Path $stdDir)) {
+        Write-Warning "[xp32] rust9x target std directory not found: $stdDir"
     }
-}
-
-function Find-FirstDirectory {
-    param([string]$Root, [string]$Filter)
-    if (-not (Test-Path $Root)) { return $null }
-    $dir = Get-ChildItem -Path $Root -Recurse -Directory -Filter $Filter -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | Select-Object -First 1
-    if ($dir) { return $dir.FullName }
-    return $null
 }
 
 function Prepare-Dlls {
     New-Item -ItemType Directory -Force -Path $W32Redist | Out-Null
     New-Item -ItemType Directory -Force -Path $UcrtRedist | Out-Null
 
-    # ---- MSVC x86 runtime DLLs (vcruntime140, msvcp140, concrt140, ...) ----
-    $pf86 = [Environment]::GetFolderPath("ProgramFilesX86")
-    $vcCrtDir = $null
-    $vcRoots = @(
-        (Join-Path $pf86 "Microsoft Visual Studio"),
-        (Join-Path $env:ProgramFiles "Microsoft Visual Studio")
-    ) | Where-Object { $_ -and (Test-Path $_) }
-    foreach ($root in $vcRoots) {
-        $crtDirs = Get-ChildItem -Path $root -Recurse -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -eq "Microsoft.VC143.CRT" -or $_.Name -eq "Microsoft.VC142.CRT" } |
-            Sort-Object FullName -Descending
-        foreach ($crt in $crtDirs) {
-            # Typical layout: ...\VC\Redist\MSVC\<ver>\x86\Microsoft.VC143.CRT
-            $p = $crt.FullName
-            if ((Split-Path -Leaf (Split-Path -Parent $p)) -eq "x86") {
-                $vcCrtDir = $p
-                break
-            }
-            # Alternative layout: ...\Microsoft.VC143.CRT\x86
-            $x86 = Join-Path $p "x86"
-            if (Test-Path (Join-Path $x86 "vcruntime140.dll")) {
-                $vcCrtDir = $x86
-                break
-            }
-        }
-        if ($vcCrtDir) { break }
-    }
-    if (-not $vcCrtDir) {
-        Write-Warning "[xp32] Could not locate Visual C++ x86 redistributable (Microsoft.VC143.CRT\x86). Copy the DLLs manually into $W32Redist."
+    # ---- MSVC 14.16 (VS2017) x86 runtime DLLs: last XP-compatible CRT ----------
+    $vc141 = Join-Path $FwdkDir "MSVC15\redist\x86\Microsoft.VC141.CRT"
+    if (-not (Test-Path (Join-Path $vc141 "msvcp140.dll"))) {
+        Write-Warning "[xp32] FWDK-15 runtime dir not found: $vc141"
     } else {
-        Write-Host "[xp32] MSVC runtime source: $vcCrtDir"
-        $needed = @(
-            "vcruntime140.dll",
-            "msvcp140.dll",
-            "msvcp140_atomic_wait.dll",
-            "concrt140.dll"
-        )
-        foreach ($n in $needed) {
-            $p = Join-Path $vcCrtDir $n
-            if (Test-Path $p) {
-                Copy-Item -Force $p $W32Redist
-            } else {
-                $alt = Get-ChildItem -Path (Split-Path -Parent $vcCrtDir) -Recurse -Filter $n -ErrorAction SilentlyContinue |
-                    Select-Object -First 1
-                if ($alt) {
-                    Copy-Item -Force $alt.FullName $W32Redist
-                } else {
-                    Write-Warning "[xp32] missing ${n} (looked in $vcCrtDir). The package step will fail until it is present in $W32Redist."
-                }
-            }
+        Write-Host "[xp32] MSVC runtime source (XP-compatible 14.16): $vc141"
+        foreach ($n in @("vcruntime140.dll", "msvcp140.dll", "concrt140.dll")) {
+            Copy-Item -Force (Join-Path $vc141 $n) $W32Redist
         }
     }
 
-    # ---- UCRT x86 API-set DLLs from the Windows SDK ----
-    $sdkRedist = Join-Path $pf86 "Windows Kits\10\Redist"
-    $apiSetSource = $null
-    $probe = Get-ChildItem -Path $sdkRedist -Recurse -Filter "api-ms-win-crt-runtime-l1-1-0.dll" -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match '\\x86\\' } |
-        Sort-Object FullName -Descending | Select-Object -First 1
-    if ($probe) {
-        $apiSetSource = $probe.DirectoryName
-    } else {
-        # Newer SDK/VS layouts may ship the API sets next to the VC runtime.
-        if ($vcCrtDir) {
-            $probe = Get-ChildItem -Path $vcCrtDir -Filter "api-ms-win-*.dll" -ErrorAction SilentlyContinue |
-                Select-Object -First 1
-            if ($probe) { $apiSetSource = $vcCrtDir }
+    # msvcp140_atomic_wait.dll is referenced by browser/installer/package-manifest.in,
+    # but Firefox on XP never imports it. Keep a copy from the installed VS redist
+    # so packaging succeeds (this is what upstream REWORK packages does too).
+    $atomicWait = Join-Path $W32Redist "msvcp140_atomic_wait.dll"
+    if (-not (Test-Path $atomicWait)) {
+        $pf86 = [Environment]::GetFolderPath("ProgramFilesX86")
+        $searchRoots = @(
+            (Join-Path $pf86 "Microsoft Visual Studio"),
+            (Join-Path $env:ProgramFiles "Microsoft Visual Studio")
+        ) | Where-Object { $_ -and (Test-Path $_) }
+        foreach ($root in $searchRoots) {
+            $found = Get-ChildItem -Path $root -Recurse -Filter "msvcp140_atomic_wait.dll" -ErrorAction SilentlyContinue |
+                Where-Object { $_.FullName -match '\\x86\\' } | Select-Object -First 1
+            if ($found) {
+                Copy-Item -Force $found.FullName $atomicWait
+                Write-Host "[xp32] msvcp140_atomic_wait.dll source: $($found.FullName)"
+                break
+            }
         }
+        if (-not (Test-Path $atomicWait)) {
+            Write-Warning "[xp32] msvcp140_atomic_wait.dll not found in Visual Studio redist; packaging may fail until it is copied to $W32Redist"
+        }
+    }
+
+    # ---- UCRT x86 API-set DLLs ---------------------------------------------------
+    $fwdkUcrt = Join-Path $FwdkDir "Windows Kits\10\Redist\ucrt\DLLs\r86"
+    $apiSetSource = $null
+    if (Test-Path $fwdkUcrt) {
+        $apiSetSource = $fwdkUcrt
+    } else {
+        # Fallback for custom layouts: find the x86 UCRT api-ms-win-crt-* directory.
+        $probe = Get-ChildItem -Path (Join-Path $FwdkDir "Windows Kits") -Recurse -Filter "api-ms-win-crt-runtime-l1-1-0.dll" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x86\\|\\r86\\' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+        if ($probe) { $apiSetSource = $probe.DirectoryName }
     }
     if ($apiSetSource) {
         Write-Host "[xp32] UCRT API-set source: $apiSetSource"
         Copy-Item -Force (Join-Path $apiSetSource "api-ms-win-*.dll") $UcrtRedist
-        $sdkUcrtBase = Join-Path $apiSetSource "ucrtbase.dll"
-        if (Test-Path $sdkUcrtBase) { Copy-Item -Force $sdkUcrtBase $UcrtRedist }
+        $ucrtBase = Join-Path $apiSetSource "ucrtbase.dll"
+        if (Test-Path $ucrtBase) { Copy-Item -Force $ucrtBase $UcrtRedist }
     } else {
-        Write-Warning "[xp32] Could not locate api-ms-win-*.dll for x86 UCRT. Install the Windows 10/11 SDK (UCRT redistributable) and copy x86 api-ms-win-*.dll into $UcrtRedist manually."
+        Write-Warning "[xp32] Could not locate x86 UCRT api-ms-win-*.dll; copy them into $UcrtRedist manually"
     }
 
-    # ---- XP-compatible DirectWrite + patched ucrtbase ----
+    # ---- XP-compatible DirectWrite + patched ucrtbase --------------------------
     $dwZip = Join-Path $Downloads "dwrite_w2k.zip"
     Get-FileCached -Url $DWriteUrl -Dest $dwZip
     $dwTmp = Join-Path $Downloads "dwrite-extract"
@@ -217,7 +211,7 @@ function Prepare-Dlls {
         Copy-Item -Force $p $UcrtRedist
     }
 
-    # ---- validation ----
+    # ---- validation --------------------------------------------------------------
     $missing = @()
     foreach ($f in @("ucrtbase.dll", "DWrite.dll", "dwrwrp.dll")) {
         if (-not (Test-Path (Join-Path $UcrtRedist $f))) { $missing += (Join-Path $UcrtRedist $f) }
@@ -233,11 +227,12 @@ function Prepare-Dlls {
     } else {
         Write-Host "[xp32] Toolchain DLLs are ready."
     }
-    Write-Host "[xp32] WIN32_REDIST_DIR  = $($W32Redist.Replace('\','/'))"
+    Write-Host "[xp32] WIN32_REDIST_DIR   = $($W32Redist.Replace('\','/'))"
     Write-Host "[xp32] WIN_UCRT_REDIST_DIR = $($UcrtRedist.Replace('\','/'))"
 }
 
-if (-not $SkipERust) { Install-ERust }
+if (-not $SkipFwdk) { Install-Fwdk }
+if (-not $SkipRust9x) { Install-Rust9x }
 if (-not $SkipDlls) { Prepare-Dlls }
 
 Write-Host ""

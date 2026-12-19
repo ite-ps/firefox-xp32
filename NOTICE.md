@@ -24,7 +24,11 @@ EnlyzeWinCompatLib, Copyright (c) 2021 Colin Finck, ENLYZE GmbH, лицензи�
 
 ## Внешние бинарные зависимости (не входят в репозиторий)
 
-* **eRust 1.92.0** — <https://github.com/Eclipse-Community/eRust/releases/tag/e1.92.0>
+* **FWDK-15** (MSVC 14.16 + Windows SDK 10.0.19041) —
+  <https://archive.org/details/funny-windows-development-kit> (сборка K4sum1).
+* **rust9x 1.100.1** (`i686-rust9x-windows-msvc`) —
+  <https://github.com/rust9x/rust/releases/tag/rust9x-1.100.1-v1>
+  (форк Rust, MIT/Apache-2.0).
 * **dwrite_w2k.zip** (`DWrite.dll`, `dwrwrp.dll`, `ucrtbase.dll`) —
   <https://github.com/mjd7989/Chromium-for-windows-2000/releases/tag/150.0.7871.253>
 

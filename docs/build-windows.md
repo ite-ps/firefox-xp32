@@ -2,13 +2,15 @@
 
 Сборка выполняется **на Windows 10/11 x64** (кросс-компиляция из Linux в этом
 репозитории не поддерживается: нужны MSVC-заголовки/библиотеки, Windows SDK и
-Windows-версия eRust). Готовый бинарник затем запускается на Windows XP SP2/SP3 x86.
+Windows-версия rustc/cargo). Готовый бинарник затем запускается на Windows XP SP2/SP3 x86.
 
 ## 1. Требования к сборочной машине
 
-* Windows 10/11 x64, 8+ ГБ ОЗУ, 25+ ГБ свободного места.
+* Windows 10/11 x64, 8+ ГБ ОЗУ, 35+ ГБ свободного места.
 * **Visual Studio 2022 Build Tools** с workload «Desktop development with C++»
-  (MSVC v143, Windows 11 SDK, желательно 10.0.26100).
+  (нужны в основном для clang-cl/ATL-заголовков и выгрузки
+  `msvcp140_atomic_wait.dll`). Собственно заголовки/библиотеки MSVC для сборки
+  берутся из FWDK-15 (MSVC 14.16).
 * **Clang/LLD для Firefox** — ставится через `./mach bootstrap` (нужен clang-cl
   ≥ 19, см. `build/moz.configure/toolchain.configure`). При ручной установке
   убедитесь, что `clang-cl.exe` и `lld-link.exe` есть в `PATH`.
@@ -16,9 +18,8 @@ Windows-версия eRust). Готовый бинарник затем запу
   `./mach ...` и `scripts/build-xp32.sh` запускаются из `start-shell.bat`
   (MSYS2 bash от MozillaBuild).
 * **Python 3.10+** и **Git** (доступны из PowerShell; в MozillaBuild тоже есть).
-* **7-Zip** или системный `tar.exe` (Windows 10+) — для распаковки eRust `.7z`.
-* **rustup** (необязательно, но рекомендуется) — скрипт подготовки сам добавит
-  eRust в PATH, даже если rustup не установлен.
+* **7-Zip** — для распаковки FWDK-15 и rust9x (`.7z`).
+* Подписка/доступ к archive.org не нужен; FWDK-15 и rust9x скачиваются скриптом.
 
 ## 2. Подготовка исходников
 
@@ -57,8 +58,8 @@ python scripts\prepare_source.py all --force   # пересоздать firefox-
 
 ## 3. Подготовка toolchain и DLL
 
-В PowerShell (можно без прав администратора, всё пишется в `C:\DEV` и
-`C:\eRust-1.92.0`):
+В PowerShell (можно без прав администратора, всё пишется в `C:\DEV`,
+`C:\FWDK-15` и `C:\rust9x`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\prepare_toolchain.ps1
@@ -66,39 +67,44 @@ powershell -ExecutionPolicy Bypass -File scripts\prepare_toolchain.ps1
 
 Скрипт:
 
-* скачивает **eRust 1.92.0** (Rust с патчами e3k для Vista/7 и target
-  `i686-pc-windows-msvc`) в `C:\eRust-1.92.0`; если есть `rustup`, делает
-  `rustup toolchain link eRust-1.92.0 C:\eRust-1.92.0`;
-* ищет в установленной Visual Studio x86-версию `Microsoft.VC143.CRT` и копирует
-  в `C:\DEV\W32Redist\x86`: `vcruntime140.dll`, `msvcp140.dll`,
-  `msvcp140_atomic_wait.dll`, `concrt140.dll` (остальные CRT DLL при
-  необходимости можно положить туда же вручную);
-* ищет x86 `api-ms-win-*.dll` в Windows SDK (`Windows Kits\10\Redist\...\x86\...`)
-  и копирует их в `C:\DEV\UCRTRedist\r86`;
-* скачивает `dwrite_w2k.zip` (сборка mjd7989) и кладёт в `C:\DEV\UCRTRedist\r86`
-  файлы `DWrite.dll`, `dwrwrp.dll` и XP-совместимый `ucrtbase.dll` (заменяя
-  версию из SDK).
+* скачивает **FWDK-15** (~199 МБ, `archive.org/details/funny-windows-development-kit`)
+  и распаковывает в `C:\FWDK-15`:
+  * `MSVC15\include`, `MSVC15\lib\x86` — MSVC 14.16 (VS2017) — последние
+    заголовки/STL и библиотеки, совместимые с XP;
+  * `MSVC15\redist\x86\Microsoft.VC141.CRT` — XP-совместимые
+    `vcruntime140.dll`, `msvcp140.dll`, `concrt140.dll` версии 14.16;
+  * `Windows Kits\10` — Windows SDK 10.0.19041 с UCRT;
+* скачивает **rust9x 1.100.1** (~152 МБ,
+  `github.com/rust9x/rust/releases/tag/rust9x-1.100.1-v1`) и распаковывает в
+  `C:\rust9x`; это Rust с ported std для Windows 9x/2000/XP/Vista и target
+  `i686-rust9x-windows-msvc`;
+* копирует в `C:\DEV\W32Redist\x86` три XP-совместимые DLL 14.16 из FWDK;
+  `msvcp140_atomic_wait.dll` берётся из установленной Visual Studio (на XP она
+  не импортируется, нужна только для упаковки);
+* копирует x86 `api-ms-win-*.dll` из FWDK (`Windows Kits\10\Redist\ucrt\DLLs\r86`)
+  в `C:\DEV\UCRTRedist\r86`;
+* скачивает `dwrite_w2k.zip` (сборка mjd7989) и кладёт туда же `DWrite.dll`,
+  `dwrwrp.dll` и XP-совместимый `ucrtbase.dll` (заменяя версию из SDK).
 
 Итоговый ожидаемый состав каталогов:
 
 ```
 C:\DEV\W32Redist\x86\
-  concrt140.dll  msvcp140.dll  msvcp140_atomic_wait.dll  vcruntime140.dll
+  concrt140.dll  msvcp140.dll  vcruntime140.dll   (все 14.16, из FWDK-15)
+  msvcp140_atomic_wait.dll                        (из Visual Studio redist)
 C:\DEV\UCRTRedist\r86\
-  api-ms-win-crt-*.dll (и остальные api-ms-win-*.dll из x86 UCRT)
+  api-ms-win-*.dll (из FWDK Windows Kits\10\Redist\ucrt\DLLs\r86)
   DWrite.dll  dwrwrp.dll  ucrtbase.dll
-C:\eRust-1.92.0\bin\rustc.exe, cargo.exe
+C:\FWDK-15\MSVC15\...  C:\FWDK-15\Windows Kits\10\...
+C:\rust9x\bin\rustc.exe, rust9x\bin\cargo.exe
 ```
 
-Если авто-поиск не нашёл DLL, скрипт выведет предупреждение со списком
-недостающих файлов — скопируйте их вручную из:
-* `...\VC\Redist\MSVC\<ver>\x86\Microsoft.VC143.CRT\` (MSVC runtime),
-* `...\Windows Kits\10\Redist\<ver>\x86\ucrt\DLLs\x86\` или
-  `...\VC\Redist\MSVC\<ver>\x86\Microsoft.VC143.CRT\` (api-ms-win-*),
-* `dwrite_w2k.zip` (DWrite/dwrwrp/ucrtbase).
+Если авто-поиск не нашёл что-то, скрипт выведет предупреждение со списком
+недостающих файлов.
 
 Пути можно переопределить при сборке переменными окружения
-`WIN32_REDIST_DIR` и `WIN_UCRT_REDIST_DIR` (см. `configs/mozconfig-xp32`).
+`FWDK_DIR`, `RUST9X_DIR`, `WIN32_REDIST_DIR`, `WIN_UCRT_REDIST_DIR`
+(см. `configs/mozconfig-xp32` и `scripts/build-xp32.sh`).
 
 ## 4. Сборка
 
@@ -106,16 +112,16 @@ C:\eRust-1.92.0\bin\rustc.exe, cargo.exe
 
 ```bash
 cd /c/path/to/firefox-xp32
-export ERUST_DIR=/c/eRust-1.92.0   # если распаковали в другое место
+export FWDK_DIR=/c/FWDK-15     # если распаковали в другое место
+export RUST9X_DIR=/c/rust9x    # если распаковали в другое место
 bash scripts/build-xp32.sh
 ```
 
 Скрипт:
 
-* проверяет наличие `firefox-src/.xp32-patches-applied`, eRust и каталогов DLL;
-* добавляет `$ERUST_DIR/bin` в начало `PATH` (чтобы не использовался системный
-  rustup-прокси);
-* выставляет `MOZCONFIG=configs/mozconfig-xp32`;
+* проверяет наличие `firefox-src/.xp32-patches-applied`, rust9x, FWDK-15 и каталогов DLL;
+* выставляет `VC_PATH=C:/FWDK-15/MSVC15`, `WINDOWSSDKDIR=C:/FWDK-15/Windows Kits/10`,
+  `RUSTC`/`CARGO` на rust9x и `MOZCONFIG=configs/mozconfig-xp32`;
 * выполняет `./mach build` и `./mach package`.
 
 Сборка installer (NSIS):
@@ -124,7 +130,7 @@ bash scripts/build-xp32.sh
 BUILD_INSTALLER=1 bash scripts/build-xp32.sh
 ```
 
-Артефакты лежат в `firefox-src/obj-i686-pc-windows-msvc/dist/`:
+Артефакты лежат в `firefox-src/obj-i686-rust9x-windows-msvc/dist/`:
 `bin/firefox.exe`, `bin/xul.dll`, zip-архив и installer (если собирали).
 
 > Первая сборка занимает десятки минут; LTO и jemalloc можно отключить в
@@ -144,7 +150,7 @@ GitHub Actions) задайте перед сборкой `export XP32_FAST=1`.
 Workflow `.github/workflows/build-xp32.yml` запускается вручную
 (`workflow_dispatch`) и делает всё автоматически на `windows-latest`:
 `actions/checkout` исходников Mozilla, применение патчей, установка MozillaBuild,
-eRust и DLL, сборка и загрузка артефакта `firefox-xp32-win32`. Для запуска из
+FWDK-15, rust9x и DLL, сборка и загрузка артефакта `firefox-xp32-win32`. Для запуска из
 CLI установите GitHub CLI и выполните:
 
 ```bash
@@ -159,9 +165,9 @@ gh run download -R <user>/firefox-xp32 -n firefox-xp32-win32
 
 ```powershell
 python scripts\check_pe.py `
-  firefox-src\obj-i686-pc-windows-msvc\dist\bin\firefox.exe `
-  firefox-src\obj-i686-pc-windows-msvc\dist\bin\xul.dll `
-  firefox-src\obj-i686-pc-windows-msvc\dist\bin\gkcodecs.dll
+  firefox-src\obj-i686-rust9x-windows-msvc\dist\bin\firefox.exe `
+  firefox-src\obj-i686-rust9x-windows-msvc\dist\bin\xul.dll `
+  firefox-src\obj-i686-rust9x-windows-msvc\dist\bin\gkcodecs.dll
 ```
 
 Скрипт должен показать `machine=0x014c`, `subsystem=5.01` и не выдать ошибок
@@ -202,7 +208,8 @@ python scripts\check_pe.py `
 |---|---|
 | `Patch does not apply` в `prepare_source.py` | Исходники не той ревизии/повреждены. Удалите `firefox-src` и повторите `python scripts\prepare_source.py all --force`. |
 | `Only clang-cl 19.0 or newer is supported` / нет `clang-cl` | Установите VS 2022 Build Tools и выполните `./mach bootstrap` в MozillaBuild; проверьте `which clang-cl`. |
-| `Cannot find rustc` / цель `i686-pc-windows-msvc` не найдена | Используется обычный rustc вместо eRust. Проверьте `which rustc` в MozillaBuild — должен быть `/c/eRust-1.92.0/bin/rustc.exe` (скрипт сборки добавляет его в PATH). |
+| `Cannot find rustc` / цель `i686-rust9x-windows-msvc` не найдена | Используется обычный rustc вместо rust9x. Проверьте `which rustc` в MozillaBuild — должен быть `/c/rust9x/bin/rustc.exe`, а `VC_PATH`/`WINDOWSSDKDIR` указывать на `/c/FWDK-15` (скрипт сборки делает это сам). |
+| Ошибка `the listed checksum of ... has changed` (Cargo) | Не обновлены `.cargo-checksum.json` для пропатченных vendored-крейтов; пересоздайте исходники через `prepare_source.py all --force`. |
 | Ошибка упаковки: нет `dwrwp.dll` | Не применён локальный патч `patches/local/0001-…`. Пересоздайте исходники через `prepare_source.py all --force` или примените патч вручную. |
 | Ошибка упаковки: нет `msvcp140_atomic_wait.dll` | В `WIN32_REDIST_DIR` не хватает DLL x86; скопируйте из `Microsoft.VC143.CRT` x86. |
 | `firefox.exe` не запускается на XP, «не найдена точка входа» / нет DLL | Проверьте `check_pe.py` на `firefox.exe`, `xul.dll`, `gkcodecs.dll`; убедитесь, что все поставляемые DLL лежат рядом с `firefox.exe`. |

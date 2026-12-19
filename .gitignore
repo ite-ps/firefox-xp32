@@ -4,3 +4,4 @@ firefox-src/
 *.part
 __pycache__/
 *.pyc
+artifacts

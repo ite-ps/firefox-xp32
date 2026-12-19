@@ -9,9 +9,11 @@
   262 diff-файла (`Feodor2/`) + оверлей `media/ffvpx` (`ffvpx/`).
   Многие патчи — это реверты коммитов Mozilla, удаливших поддержку XP/Vista/7
   (вплоть до 2023–2026 годов), применённые поверх актуального кода.
-* Целевая платформа: `i686-pc-windows-msvc`, 32-битный PE32, подсистема
-  `5.01` (Windows XP). Для сборки используется eRust 1.92.0: его std для
-  стандартного target содержит fallback-реализации для старых Windows (см. ниже).
+* Целевая платформа: `i686-rust9x-windows-msvc` (32-битный PE32, подсистема
+  `5.01`, Windows XP). Это target из rust9x — форка Rust с ported std для
+  Windows 9x/2000/XP/Vista. C/C++-часть собирается clang-cl'ом из Mozilla
+  toolchain, но с заголовками/библиотеками MSVC 14.16 и Windows SDK 10.0.19041
+  из FWDK-15 (последний MSVC STL, совместимый с XP).
 
 ## Как достигается совместимость с XP
 
@@ -54,12 +56,21 @@
 6. **ffvpx вместо системных медиа-кодеков.** Оверлей `media/ffvpx` содержит
    обновлённый ffmpeg-совместимый слой и XP-совместимые обходы (включая
    выключение части WMF/DXVA-путей, которые на XP недоступны).
-7. **Rust.** Используется eRust 1.92.0 — пересобранный Rust с патчами e3k
-   (`Rust<ver>win7.diff` + `Rust<ver>vista.diff`), применёнными к стандартному
-   target `i686-pc-windows-msvc`: CRT/синхронизация без Vista+ API, fallback для
-   condvar/mutex/rwlock/once/thread parking. Обычный rustup-компилятор не
-   подойдёт: в нём нет нужной реализации std для старой Windows.
-8. **Локальные исправления репозитория:**
+7. **Rust.** Используется prebuilt rust9x 1.100.1 для target
+   `i686-rust9x-windows-msvc`: std не импортирует Vista+/Win7+ API
+   (`AcquireSRWLockExclusive`, `SleepConditionVariableSRW`,
+   `GetFileInformationByHandleEx`, `GetFinalPathNameByHandleW`,
+   `CreateWaitableTimerExW` и т. п.), а использует динамические fallback'и/CRT.
+   После применения REWORK-патчей `prepare_source.py` обновляет
+   `.cargo-checksum.json` у 17 изменённых vendored-крейтов (`third_party/rust/*`),
+   чтобы штатный Cargo не ругался на несовпадение контрольных сумм.
+8. **C/C++ toolchain.** Используются FWDK-15 (MSVC 14.16 headers/libs,
+   Windows SDK 10.0.19041) и clang-cl 21 из Mozilla toolchain; в mozconfig
+   передаются `VC_PATH`/`WINDOWSSDKDIR`. Runtime DLL `msvcp140.dll`,
+   `vcruntime140.dll`, `concrt140.dll` — версии 14.16 (последние с поддержкой
+   XP), `ucrtbase.dll` — XP-вариант из `dwrite_w2k.zip`. Это устраняет
+   статические импорты SRW/condvar из современного STL и `msvcp140.dll`.
+9. **Локальные исправления репозитория:**
    * `patches/overrides/5e4ff4aeae…diff` — удалены 16 дублирующихся файловых
      секций (оригинальный diff применялся дважды к одним и тем же файлам и
      гарантированно ломал `git apply`);

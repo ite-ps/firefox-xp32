@@ -41,11 +41,14 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
     `dwrite_w2k.zip` называется `dwrwrp.dll`; манифест и `build/win32/moz.build`
     исправлены на реальное имя.
 * **Конфигурация сборки:** `configs/mozconfig-xp32` (target
-  `i686-pc-windows-msvc`, отключены accessibility, backgroundtasks,
-  crashreporter, updater и др.; включены LTO/jemalloc/ffvpx-пути).
-* **Toolchain:** `scripts/prepare_toolchain.ps1` — eRust 1.92.0 (Rust с
-  поддержкой Vista/7/XP-цели), раскладка MSVC x86 runtime и UCRT с
-  XP-совместимыми `ucrtbase.dll`, `DWrite.dll`, `dwrwrp.dll`.
+  `i686-rust9x-windows-msvc`, отключены accessibility, backgroundtasks,
+  crashreporter, updater и др.; включены jemalloc/ffvpx-пути, LTO — в полном
+  режиме).
+* **Toolchain:** `scripts/prepare_toolchain.ps1` — FWDK-15 (MSVC 14.16 —
+  последние XP-совместимые STL/заголовки и runtime DLL, Windows SDK 10.0.19041),
+  rust9x 1.100.1 (Rust с ported std для Windows 9x/2000/XP/Vista, target
+  `i686-rust9x-windows-msvc`) и UCRT/DirectWrite с XP-совместимыми
+  `ucrtbase.dll`, `DWrite.dll`, `dwrwrp.dll`.
 * **Проверка:** `scripts/check_pe.py` проверяет PE32-бинарники на машину i386,
   версию подсистемы ≤ 5.01 и импорты API, отсутствующих в XP.
 
@@ -57,7 +60,7 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
 1. забирает исходники `mozilla-firefox/firefox` на коммите `da5b9b83d135`
    через `actions/checkout`;
 2. применяет 262 патча REWORK и локальные исправления;
-3. ставит MozillaBuild, eRust 1.92.0 и готовит DLL (через `prepare_toolchain.ps1`);
+3. ставит MozillaBuild, FWDK-15, rust9x 1.100.1 и готовит DLL (через `prepare_toolchain.ps1`);
 4. собирает `firefox.exe` (`XP32_FAST=1` по умолчанию — без LTO/WebRTC,
    чтобы уложиться в лимит job; для полной сборки запустить с `fast=false`);
 5. выкладывает `dist/bin` и zip в артефакт `firefox-xp32-win32`.
@@ -83,7 +86,7 @@ Git, [MozillaBuild](https://wiki.mozilla.org/MozillaBuild) (или `./mach boots
 # 1. Загрузить исходники Firefox и применить патчи (Python 3, Git)
 python scripts\prepare_source.py all
 
-# 2. Скачать eRust и подготовить каталоги DLL (PowerShell 5.1+)
+# 2. Скачать FWDK-15, rust9x и подготовить каталоги DLL (PowerShell 5.1+)
 powershell -ExecutionPolicy Bypass -File scripts\prepare_toolchain.ps1
 ```
 
@@ -113,7 +116,7 @@ patches/
   local/                   # локальные патчи поверх REWORK
 scripts/
   prepare_source.py        # скачивание исходников + применение всех патчей
-  prepare_toolchain.ps1    # eRust + каталоги runtime/DirectWrite DLL
+  prepare_toolchain.ps1    # FWDK-15 + rust9x + каталоги runtime/DirectWrite DLL
   build-xp32.sh            # сборка в MozillaBuild
   check_pe.py              # статическая проверка PE на XP-совместимость
 third_party/
@@ -131,8 +134,9 @@ docs/
   Для получения `.exe` нужна Windows-машина с MSVC/SDK (см. документацию).
 * **Нужны поставляемые DLL:** `DWrite.dll` + `dwrwrp.dll` (XP-обёртка
   DirectWrite от mjd7989), XP-совместимый `ucrtbase.dll`, `api-ms-win-*.dll`,
-  `msvcp140.dll`, `vcruntime140.dll`, `concrt140.dll`. Они не лежат в
-  репозитории, а скачиваются/собираются скриптом.
+  `msvcp140.dll`, `vcruntime140.dll`, `concrt140.dll` (версии 14.16 из FWDK-15).
+  Они не лежат в репозитории, а скачиваются/собираются скриптом
+  (`prepare_toolchain.ps1` скачивает FWDK-15 ≈199 МБ и rust9x ≈152 МБ).
 * **Ограничения движка на XP:** accessibility отключена на этапе компиляции;
   GDI/Cairo-рендеринг не поддерживается, используется WebRender + DirectWrite
   wrapper; GPU-процесс на XP не работает — WebGL нужно включать через
@@ -142,6 +146,10 @@ docs/
 * **Это неофициальная сборка.** Брендинг Firefox/логотипы Mozilla не
   используются как официальные; `MOZILLA_OFFICIAL=1` в mozconfig нужен только
   для совместимости сборочной инфраструктуры REWORK.
+* **Проверка импортов.** `scripts/check_pe.py` должен показывать для
+  `firefox.exe`/`xul.dll` только предупреждения (без строк `ERROR: post-XP
+  imports`). Если появились post-XP импорты — не используйте для сборки
+  MSVC/STL новее FWDK-15 (14.16) и не подменяйте rust9x обычным rustup Rust.
 
 ## Источники и лицензии
 

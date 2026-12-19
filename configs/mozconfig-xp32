@@ -1,16 +1,27 @@
 # Mozconfig for Firefox ESR 153.x built for Windows XP (32-bit, x86).
 #
-# Target: i686-pc-windows-msvc. eRust 1.92.0 is a patched Rust whose std for
-# this standard MSVC target contains the XP/Vista/7-compatible fallbacks
-# (originally from e3k's Rust win7/vista patches); w2kcompat and the other
-# REWORK fixes make the resulting binaries load on Windows XP SP2/SP3.
+# Target: i686-rust9x-windows-msvc. rust9x is a Rust fork whose std for this
+# target is ported to legacy Windows (9x/2000/XP/Vista); MSVC headers/libs and
+# the runtime DLLs come from FWDK-15 (MSVC 14.16, the last XP-compatible STL).
+# w2kcompat and the other REWORK fixes make the resulting binaries load on
+# Windows XP SP2/SP3.
 #
 # Run inside MozillaBuild with:
 #   export MOZCONFIG=/path/to/firefox-xp32/configs/mozconfig-xp32
 #   cd firefox-src && ./mach build && ./mach package
 
+# Use FWDK-15's MSVC 14.16 headers/libraries and Windows SDK 10.0.19041 when
+# present; this prevents mozilla's bootstrap from downloading a newer MSVC
+# toolchain whose STL imports Vista+ SRWLock/condition-variable APIs.
+if test -z "$VC_PATH" -a -d "/c/FWDK-15/MSVC15"; then
+    export VC_PATH="C:/FWDK-15/MSVC15"
+fi
+if test -z "$WINDOWSSDKDIR" -a -d "/c/FWDK-15/Windows Kits/10"; then
+    export WINDOWSSDKDIR="C:/FWDK-15/Windows Kits/10"
+fi
+
 # x86 build
-ac_add_options --target=i686-pc-windows-msvc
+ac_add_options --target=i686-rust9x-windows-msvc
 ac_add_options --enable-bootstrap=no-update
 ac_add_options --disable-cargo-incremental
 

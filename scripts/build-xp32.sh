@@ -3,16 +3,24 @@
 #
 # Prerequisites:
 #   * scripts/prepare_source.py has prepared firefox-src
-#   * scripts/prepare_toolchain.ps1 has prepared eRust and runtime DLL folders
-#   * Visual Studio 2022 Build Tools + Windows 11 SDK installed
+#   * scripts/prepare_toolchain.ps1 has prepared FWDK-15, rust9x and runtime DLLs
+#   * Visual Studio 2022 Build Tools + Windows 11 SDK installed (for clang-cl/lld
+#     and the Mozilla clang toolchain bootstrap)
 #   * run from MozillaBuild start-shell.bat
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/firefox-src"
-ERUST_DIR="${ERUST_DIR:-/c/eRust-1.92.0}"
+RUST9X_DIR="${RUST9X_DIR:-/c/rust9x}"
+FWDK_DIR="${FWDK_DIR:-/c/FWDK-15}"
 export WIN32_REDIST_DIR="${WIN32_REDIST_DIR:-C:/DEV/W32Redist/x86}"
 export WIN_UCRT_REDIST_DIR="${WIN_UCRT_REDIST_DIR:-C:/DEV/UCRTRedist/r86}"
+if [ -z "${VC_PATH:-}" ] && [ -d "$FWDK_DIR/MSVC15" ]; then
+    export VC_PATH="$(cygpath -w "$FWDK_DIR/MSVC15" 2>/dev/null || echo "C:/FWDK-15/MSVC15")"
+fi
+if [ -z "${WINDOWSSDKDIR:-}" ] && [ -d "$FWDK_DIR/Windows Kits/10" ]; then
+    export WINDOWSSDKDIR="$(cygpath -w "$FWDK_DIR/Windows Kits/10" 2>/dev/null || echo "C:/FWDK-15/Windows Kits/10")"
+fi
 MOZCONFIG_PATH="$ROOT/configs/mozconfig-xp32"
 if command -v cygpath >/dev/null 2>&1; then
     MOZCONFIG_PATH="$(cygpath -w "$MOZCONFIG_PATH")"
@@ -27,9 +35,9 @@ if [ ! -f "$SRC/.xp32-patches-applied" ]; then
     echo "Patches are not applied. Run: python scripts/prepare_source.py apply" >&2
     exit 1
 fi
-if [ ! -f "$ERUST_DIR/bin/rustc.exe" ]; then
-    echo "eRust not found at $ERUST_DIR/bin/rustc.exe." >&2
-    echo "Run scripts/prepare_toolchain.ps1 or set ERUST_DIR." >&2
+if [ ! -f "$RUST9X_DIR/bin/rustc.exe" ]; then
+    echo "rust9x not found at $RUST9X_DIR/bin/rustc.exe." >&2
+    echo "Run scripts/prepare_toolchain.ps1 or set RUST9X_DIR." >&2
     exit 1
 fi
 if [ ! -d "$WIN_UCRT_REDIST_DIR" ]; then
@@ -41,20 +49,20 @@ if [ ! -d "$WIN32_REDIST_DIR" ]; then
     exit 1
 fi
 
-# Prefer eRust's rustc/cargo directly over rustup proxies.  Explicit RUSTC and
-# CARGO are required because mach/bootstrap may prepend ~/.cargo/bin (rustup
-# proxies) to PATH when running configure.
-export PATH="$ERUST_DIR/bin:$PATH"
+# Prefer rust9x's rustc/cargo directly and pass explicit paths to configure.
+export PATH="$RUST9X_DIR/bin:$PATH"
 if command -v cygpath >/dev/null 2>&1; then
-    export RUSTC="$(cygpath -w "$ERUST_DIR/bin/rustc.exe")"
-    export CARGO="$(cygpath -w "$ERUST_DIR/bin/cargo.exe")"
+    export RUSTC="$(cygpath -w "$RUST9X_DIR/bin/rustc.exe")"
+    export CARGO="$(cygpath -w "$RUST9X_DIR/bin/cargo.exe")"
 else
-    export RUSTC="$ERUST_DIR/bin/rustc.exe"
-    export CARGO="$ERUST_DIR/bin/cargo.exe"
+    export RUSTC="$RUST9X_DIR/bin/rustc.exe"
+    export CARGO="$RUST9X_DIR/bin/cargo.exe"
 fi
 echo "[xp32] rustc: $(command -v rustc) ($RUSTC)"
 rustc --version
 echo "[xp32] MOZCONFIG=$MOZCONFIG"
+echo "[xp32] VC_PATH=${VC_PATH:-<unset>}"
+echo "[xp32] WINDOWSSDKDIR=${WINDOWSSDKDIR:-<unset>}"
 echo "[xp32] WIN32_REDIST_DIR=$WIN32_REDIST_DIR"
 echo "[xp32] WIN_UCRT_REDIST_DIR=$WIN_UCRT_REDIST_DIR"
 

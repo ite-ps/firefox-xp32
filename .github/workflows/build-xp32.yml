@@ -23,14 +23,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache source tarball, eRust and downloaded tools
+      - name: Cache FWDK-15, rust9x and downloaded tools
         uses: actions/cache@v4
         with:
           path: |
-            .cache
-            C:\eRust-1.92.0
+            C:\FWDK-15
+            C:\rust9x
             C:\DEV\downloads
-          key: xp32-${{ runner.os }}-v3-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
+          key: xp32-${{ runner.os }}-v4-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
 
       - name: Install MozillaBuild
         shell: pwsh
@@ -62,7 +62,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "prepare_source.py apply failed" }
           Get-Content firefox-src\.xp32-patches-applied
 
-      - name: Prepare eRust and runtime DLLs
+      - name: Prepare FWDK-15, rust9x and runtime DLLs
         shell: pwsh
         run: |
           ./scripts/prepare_toolchain.ps1

@@ -3,7 +3,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export ERUST_DIR="${ERUST_DIR:-/c/eRust-1.92.0}"
+export RUST9X_DIR="${RUST9X_DIR:-/c/rust9x}"
+export FWDK_DIR="${FWDK_DIR:-/c/FWDK-15}"
 export WIN32_REDIST_DIR="${WIN32_REDIST_DIR:-C:/DEV/W32Redist/x86}"
 export WIN_UCRT_REDIST_DIR="${WIN_UCRT_REDIST_DIR:-C:/DEV/UCRTRedist/r86}"
 if [ -z "${XP32_FAST:-}" ]; then
