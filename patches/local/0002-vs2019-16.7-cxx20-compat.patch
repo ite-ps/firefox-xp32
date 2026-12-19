@@ -453,3 +453,128 @@ diff --git a/dom/svg/SVGTransformListSMILType.cpp b/dom/svg/SVGTransformListSMIL
        }
        transformed = true;
      }
+diff --git a/gfx/skia/skia/src/ports/SkFontMgr_win_dw.cpp b/gfx/skia/skia/src/ports/SkFontMgr_win_dw.cpp
+--- a/gfx/skia/skia/src/ports/SkFontMgr_win_dw.cpp
++++ b/gfx/skia/skia/src/ports/SkFontMgr_win_dw.cpp
+@@ -667,79 +667,9 @@
+     if (!fontSet) {
+         return this->SkFontMgr::onMatch(request);
+     }
+-    SkTScopedComPtr<IDWriteFontSet4> fontSet4;
+-    fontSet->QueryInterface(&fontSet4);
+-    if (!fontSet4) {
+-        return this->SkFontMgr::onMatch(request);
+-    }
+-
+-    SkSMallocWCHAR dwFamilyName;
+-    HRN(sk_cstring_to_wchar(request.familyName, &dwFamilyName));
+-
+-    AutoSTMalloc<8, DWRITE_FONT_AXIS_VALUE> dwModel(request.model.size());
+-    for (auto&& [axis, dwAxis] : SkMakeZip(request.model, dwModel.data())) {
+-        dwAxis.axisTag = (DWRITE_FONT_AXIS_TAG)SkEndianSwap32(axis.axis);
+-        dwAxis.value = axis.value;
+-    }
+-
+-    DWRITE_FONT_SIMULATIONS allowedSimulations = DWRITE_FONT_SIMULATIONS_NONE;
+-    if (request.syntheticBold.value_or(true)) {
+-        allowedSimulations |= DWRITE_FONT_SIMULATIONS_BOLD;
+-    }
+-    if (request.syntheticOblique.value_or(true)) {
+-        allowedSimulations |= DWRITE_FONT_SIMULATIONS_OBLIQUE;
+-    }
+-
+-    // Fake oblique slant is usually -10. There is a font "MV Boli" with post::italicAngle -16.
+-    // It is given a fake bold and fake oblique version in the system font collection.
+-    // IDWriteFontSet4::GetMatchingFonts appears to ignore fake oblique on already oblique fonts,
+-    // even if the font collection has a fake oblique version.
+-    // "MV Boli" in particular appears to set OS2::fsSelection::bit9 (OBLIQUE).
+-    // (In OS2::Version is 3 which means this bit should be ignored?)
+-    SkTScopedComPtr<IDWriteFontSet4> matches;
+-    HRNM(fontSet4->GetMatchingFonts(dwFamilyName,
+-                                    dwModel.data(), request.model.size(), allowedSimulations,
+-                                    &matches), "Failed to match");
+-
+-    if constexpr (false) {
+-        UINT32 numMatches = matches->GetFontCount();
+-        SkString modelString;
+-        for (size_t i = 0; i < request.model.size(); ++i) {
+-            modelString.append(reinterpret_cast<const char*>(&dwModel[i].axisTag), 4);
+-            modelString.append(":");
+-            modelString.appendScalar(dwModel[i].value);
+-            modelString.append(" ");
+-        }
+-        SkDebugf("Matches for %s [%s]\n", request.familyName, modelString.c_str());
+-        for (UINT32 i = 0; i < numMatches; ++i) {
+-            SkTScopedComPtr<IDWriteFontFace5> fontFace;
+-            if (FAILED(matches->CreateFontFace(i, &fontFace))) {
+-                SkDebugf("Failed to create face!");
+-                continue;
+-            }
+-            DWRITE_FONT_SIMULATIONS simulations = fontFace->GetSimulations();
+-            sk_sp<SkTypeface> tf = this->makeTypefaceFromDWriteFontFace(fontFace.get());
+-            SkString name;
+-            tf->getFamilyName(&name);
+-            SkFontStyle s = tf->fontStyle();
+-            SkDebugf("%s [%3d %d %d]%s%s,%s%s\n",
+-                     name.c_str(), s.weight(), s.width(), s.slant(),
+-                     tf->isSyntheticBold() ? "(B)" : "",
+-                     tf->isSyntheticOblique() ? "(O)" : "",
+-                     simulations & DWRITE_FONT_SIMULATIONS_BOLD ? "(b)" : "",
+-                     simulations & DWRITE_FONT_SIMULATIONS_OBLIQUE ? "(o)" : "");
+-            SkFontArguments::VariationPosition::Coordinate coords[100];
+-            tf->getVariationDesignPosition(SkSpan(coords, 100));
+-        }
+-    }
+-
+-    if (!matches->GetFontCount()) {
+-        return nullptr;
+-    }
+-
+-    SkTScopedComPtr<IDWriteFontFace5> fontFace5;
+-    HRNM(matches->CreateFontFace(0, &fontFace5), "Failed to create match");
+-    return this->makeTypefaceFromDWriteFontFace(fontFace5.get());
++    // Windows SDK 10.0.19041 predates IDWriteFontSet4; use the classic
++    // matching path (same behavior as a failed QueryInterface).
++    return this->SkFontMgr::onMatch(request);
+ }
+ 
+ sk_sp<SkTypeface> SkFontMgr_DirectWrite::onFallback(const Request& request) const {
+diff --git a/gfx/thebes/DeviceManagerDx.cpp b/gfx/thebes/DeviceManagerDx.cpp
+--- a/gfx/thebes/DeviceManagerDx.cpp
++++ b/gfx/thebes/DeviceManagerDx.cpp
+@@ -645,32 +645,9 @@
+     return;
+   }
+ 
+-  // Check if DCompositionTexture is supported
+-  RefPtr<ID3D11Device> device = mCompositorDevice;
+-  const bool supported = [device, compositionDevice] {
+-    HRESULT hr;
+-    RefPtr<IDCompositionDevice4> dcomp4;
+-    hr = compositionDevice->QueryInterface(
+-        (IDCompositionDevice4**)getter_AddRefs(dcomp4));
+-    if (FAILED(hr)) {
+-      return false;
+-    }
+-
+-    BOOL supportCompositionTexture = FALSE;
+-    hr = dcomp4->CheckCompositionTextureSupport(device,
+-                                                &supportCompositionTexture);
+-    if (FAILED(hr)) {
+-      return false;
+-    }
+-
+-    if (supportCompositionTexture == FALSE) {
+-      return false;
+-    }
+-
+-    return true;
+-  }();
+-
+-  mSupportsDCompositionTexture = supported;
++  // IDCompositionDevice4 (DCompositionTexture support check) is not
++  // declared in Windows SDK 10.0.19041; treat it as unsupported.
++  mSupportsDCompositionTexture = false;
+   mDirectCompositionDevice = compositionDevice;
+ }
+ 
