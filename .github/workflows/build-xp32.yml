@@ -86,6 +86,8 @@ jobs:
         with:
           path: firefox-src/obj-i686-rust9x-windows-msvc
           key: xp32-obj-v1-${{ hashFiles('configs/mozconfig-xp32', 'patches/local/*.patch', 'scripts/build-xp32.sh') }}
+          restore-keys: |
+            xp32-obj-v1-
 
       - name: Locate clang-cl
         shell: pwsh
