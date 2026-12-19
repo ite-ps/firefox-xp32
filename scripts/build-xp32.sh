@@ -71,22 +71,48 @@ cd "$SRC"
 # the fresh source checkout makes CLOBBER look newer, which would force a
 # full clobber. Mark the cached objdir as current (same source snapshot).
 if [ -d obj-i686-rust9x-windows-msvc ]; then
-  touch obj-i686-rust9x-windows-msvc/CLOBBER
   # Cached objects keep old mtimes from the previous CI run while the fresh
   # checkout gives every source file "now". Make all cached objects newer
   # than the checkout, then re-touch only files changed by local patches so
-  # make/Cargo rebuild exactly what changed.
+  # make/Cargo rebuild exactly what changed. Use Python for the walk because
+  # MSYS2 fork() is unreliable in MozillaBuild.
   echo "[xp32] refreshing cached objdir mtimes..."
-  find obj-i686-rust9x-windows-msvc -type f -exec touch {} + || echo "[xp32] warning: objdir touch failed"
-  sleep 2
-  if [ -f "$SRC/.xp32-patched-files" ]; then
-    while IFS= read -r rel; do
-      if [ -n "$rel" ] && [ -f "$SRC/$rel" ]; then
-        touch "$SRC/$rel" || true
-      fi
-    done < "$SRC/.xp32-patched-files"
-    echo "[xp32] re-touched $(wc -l < "$SRC/.xp32-patched-files") local-patch file(s)"
-  fi
+  python3 - <<'PY' || echo "[xp32] warning: objdir mtime refresh failed"
+import os
+import time
+
+objdir = "obj-i686-rust9x-windows-msvc"
+now = time.time()
+count = 0
+for base, _dirs, files in os.walk(objdir):
+    for name in files:
+        try:
+            os.utime(os.path.join(base, name), (now, now))
+            count += 1
+        except OSError:
+            pass
+clobber = os.path.join(objdir, "CLOBBER")
+try:
+    os.utime(clobber, (now, now))
+except OSError:
+    pass
+print(f"[xp32] refreshed mtimes of {count} cached objdir files")
+time.sleep(2)
+patched = 0
+try:
+    with open(".xp32-patched-files", encoding="utf-8") as f:
+        for line in f:
+            rel = line.strip()
+            if rel and os.path.isfile(rel):
+                try:
+                    os.utime(rel, None)
+                    patched += 1
+                except OSError:
+                    pass
+except OSError:
+    pass
+print(f"[xp32] re-touched {patched} local-patch file(s)")
+PY
 fi
 ./mach build
 ./mach package
