@@ -24,6 +24,7 @@ jobs:
           python-version: "3.12"
 
       - name: Cache FWDK-15, rust9x and downloaded tools
+        id: cache-toolchain
         uses: actions/cache@v4
         with:
           path: |
@@ -69,7 +70,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "prepare_toolchain.ps1 failed" }
 
       - name: Save toolchain cache
-        if: always()
+        if: always() && steps.cache-toolchain.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -80,6 +81,7 @@ jobs:
           key: xp32-${{ runner.os }}-v4-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
 
       - name: Restore build object cache
+        id: cache-obj
         uses: actions/cache@v4
         with:
           path: firefox-src/obj-i686-rust9x-windows-msvc
@@ -118,7 +120,7 @@ jobs:
           call C:\mozilla-build\start-shell.bat -here -c "bash scripts/ci-build.sh"
 
       - name: Save build object cache
-        if: always()
+        if: always() && steps.cache-obj.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
