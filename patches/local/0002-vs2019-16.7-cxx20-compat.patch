@@ -653,12 +653,9 @@ diff --git a/gfx/webrender_bindings/DCLayerTree.h b/gfx/webrender_bindings/DCLay
 diff --git a/gfx/webrender_bindings/RenderD3D11TextureHost.h b/gfx/webrender_bindings/RenderD3D11TextureHost.h
 --- a/gfx/webrender_bindings/RenderD3D11TextureHost.h
 +++ b/gfx/webrender_bindings/RenderD3D11TextureHost.h
-@@ -6,6 +6,8 @@
- #define MOZILLA_GFX_RENDERD3D11TEXTUREHOST_H
- 
+@@ -8,3 +8,5 @@
  #include <d3d11.h>
-+
-+#include "WinDCompCompat.h"
  
++#include "WinDCompCompat.h"
++
  #include "GLTypes.h"
- #include "mozilla/gfx/FileHandleWrapper.h"

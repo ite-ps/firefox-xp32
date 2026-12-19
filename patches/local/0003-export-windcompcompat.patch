@@ -1,0 +1,11 @@
+diff --git a/gfx/webrender_bindings/moz.build b/gfx/webrender_bindings/moz.build
+--- a/gfx/webrender_bindings/moz.build
++++ b/gfx/webrender_bindings/moz.build
+@@ -78,6 +78,7 @@
+         "RenderCompositorD3D11SWGL.h",
+         "RenderD3D11TextureHost.h",
+         "RenderDcompSurfaceTextureHost.h",
++        "WinDCompCompat.h",
+     ]
+     UNIFIED_SOURCES += [
+         "DCLayerTree.cpp",
