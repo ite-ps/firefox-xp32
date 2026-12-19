@@ -31,6 +31,7 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $FwdkUrl = "https://archive.org/download/funny-windows-development-kit/FWDK-15.7z"
+$StlUrl = "https://github.com/microsoft/STL/archive/refs/tags/vs-2019-16.7.tar.gz"
 $Rust9xUrl = "https://github.com/rust9x/rust/releases/download/rust9x-1.100.1-v1/rust9x-1.100.1-v1-x86_64-pc-windows-msvc.7z"
 $DWriteUrl = "https://github.com/mjd7989/Chromium-for-windows-2000/releases/download/150.0.7871.253/dwrite_w2k.zip"
 $Downloads = Join-Path $DepsRoot "downloads"
@@ -114,8 +115,27 @@ function Install-Fwdk {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $vcLink) | Out-Null
         New-Item -ItemType Junction -Path $vcLink -Target $msvc | Out-Null
     }
-    # MSVC 14.16 predates the C++20 <version> header, but Firefox 153 includes
-    # it from mfbt/Attributes.h. It only needs to pull in yvals_core.h.
+    # FWDK-15's MSVC 14.16 STL predates most C++20 headers (<bit>, <span>,
+    # <concepts>, <compare>, <version>, ...). Overlay the STL headers from
+    # VS 2019 16.7 (the last VS release whose CRT/STL still supports XP);
+    # unlike VS 2022+ STL, its mutex/condition_variable still use the
+    # XP-compatible msvcp140 _Mtx_*/_Cnd_* exports instead of SRW locks.
+    $stlArchive = Join-Path $Downloads "stl-vs2019-16.7.tar.gz"
+    Get-FileCached -Url $StlUrl -Dest $stlArchive
+    $stlTmp = Join-Path $Downloads "stl-16.7-extract"
+    if (Test-Path $stlTmp) { Remove-Item -Recurse -Force $stlTmp }
+    New-Item -ItemType Directory -Force -Path $stlTmp | Out-Null
+    & tar.exe -xzf $stlArchive -C $stlTmp
+    if ($LASTEXITCODE -ne 0) { throw "tar.exe failed to extract $stlArchive" }
+    $stlInc = Get-ChildItem -Path $stlTmp -Recurse -Directory -Filter "inc" -ErrorAction SilentlyContinue |
+        Where-Object { $_.Parent.Name -eq "stl" } | Select-Object -First 1
+    if (-not $stlInc -or -not (Test-Path (Join-Path $stlInc.FullName "bit"))) {
+        throw "STL 16.7 archive did not contain stl/inc/bit"
+    }
+    Copy-Item -Path (Join-Path $stlInc.FullName "*") -Destination (Join-Path $msvc "include") -Recurse -Force
+    Write-Host "[xp32] STL overlay (VS2019 16.7): $($stlInc.FullName) -> $msvc\include"
+
+    # Belt-and-braces fallback if a future overlay lacks <version>.
     $versionHeader = Join-Path $msvc "include\version"
     if (-not (Test-Path $versionHeader)) {
         @"
