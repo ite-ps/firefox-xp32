@@ -578,3 +578,87 @@ diff --git a/gfx/thebes/DeviceManagerDx.cpp b/gfx/thebes/DeviceManagerDx.cpp
    mDirectCompositionDevice = compositionDevice;
  }
  
+diff --git a/gfx/webrender_bindings/DCLayerTree.cpp b/gfx/webrender_bindings/DCLayerTree.cpp
+--- a/gfx/webrender_bindings/DCLayerTree.cpp
++++ b/gfx/webrender_bindings/DCLayerTree.cpp
+@@ -12,6 +12,8 @@
+ #include <d3d11_4.h>
+ #include <dxgi1_2.h>
+ #include <d3dcompiler.h>
++
++#include "WinDCompCompat.h"
+ 
+ // -
+ 
+diff --git a/gfx/webrender_bindings/RenderD3D11TextureHost.cpp b/gfx/webrender_bindings/RenderD3D11TextureHost.cpp
+--- a/gfx/webrender_bindings/RenderD3D11TextureHost.cpp
++++ b/gfx/webrender_bindings/RenderD3D11TextureHost.cpp
+@@ -5,6 +5,8 @@
+ #include "RenderD3D11TextureHost.h"
+ 
+ #include <dcomp.h>
++
++#include "WinDCompCompat.h"
+ 
+ #include "GLContextEGL.h"
+ #include "GLLibraryEGL.h"
+diff --git a/gfx/webrender_bindings/WinDCompCompat.h b/gfx/webrender_bindings/WinDCompCompat.h
+new file mode 100644
+--- /dev/null
++++ b/gfx/webrender_bindings/WinDCompCompat.h
+@@ -0,0 +1,31 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++#ifndef WIN_DCOMP_COMPAT_H_
++#define WIN_DCOMP_COMPAT_H_
++
++// Windows SDK 10.0.19041 predates IDCompositionDevice4 and
++// IDCompositionTexture (DCompositionTexture support). DeviceManagerDx
++// disables that feature on this toolchain; these minimal declarations let the
++// WebRender DirectComposition code compile. QueryInterface for these UUIDs
++// fails at runtime, so none of the DCompositionTexture methods are called.
++
++#include <unknwn.h>
++
++struct IDCompositionTexture;
++
++MIDL_INTERFACE("7f15f1c8-4d3b-4b8d-9e52-2a6e0d3f1a01")
++IDCompositionTexture : public IUnknown {
++ public:
++  virtual HRESULT STDMETHODCALLTYPE SetAlphaMode(int aMode) = 0;
++};
++
++MIDL_INTERFACE("7f15f1c8-4d3b-4b8d-9e52-2a6e0d3f1a02")
++IDCompositionDevice4 : public IUnknown {
++ public:
++  virtual HRESULT STDMETHODCALLTYPE CreateCompositionTexture(
++      IUnknown* aTexture, IDCompositionTexture** aResult) = 0;
++};
++
++#endif  // WIN_DCOMP_COMPAT_H_
+diff --git a/gfx/webrender_bindings/DCLayerTree.h b/gfx/webrender_bindings/DCLayerTree.h
+--- a/gfx/webrender_bindings/DCLayerTree.h
++++ b/gfx/webrender_bindings/DCLayerTree.h
+@@ -9,6 +9,8 @@
+ #include <deque>
+ #include <dxgicommon.h>
+ #include <dxgiformat.h>
++
++#include "WinDCompCompat.h"
+ #include <unordered_map>
+ #include <vector>
+ 
+diff --git a/gfx/webrender_bindings/RenderD3D11TextureHost.h b/gfx/webrender_bindings/RenderD3D11TextureHost.h
+--- a/gfx/webrender_bindings/RenderD3D11TextureHost.h
++++ b/gfx/webrender_bindings/RenderD3D11TextureHost.h
+@@ -6,6 +6,8 @@
+ #define MOZILLA_GFX_RENDERD3D11TEXTUREHOST_H
+ 
+ #include <d3d11.h>
++
++#include "WinDCompCompat.h"
+ 
+ #include "GLTypes.h"
+ #include "mozilla/gfx/FileHandleWrapper.h"
