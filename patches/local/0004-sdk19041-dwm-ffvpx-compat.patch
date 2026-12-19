@@ -1,0 +1,70 @@
+diff --git a/media/ffvpx/config_override.h b/media/ffvpx/config_override.h
+index 0fe24bd..3d09351 100644
+--- a/media/ffvpx/config_override.h
++++ b/media/ffvpx/config_override.h
+@@ -56,8 +56,9 @@
+   #define CONFIG_D3D11VA 1
+   #define CONFIG_VP9_D3D11VA_HWACCEL 1
+   #define CONFIG_VP9_D3D11VA2_HWACCEL 1
+-  #define CONFIG_AV1_D3D11VA_HWACCEL 1
+-  #define CONFIG_AV1_D3D11VA2_HWACCEL 1
++  // Windows SDK 10.0.19041 does not provide DXVA_PicParams_AV1/DXVA_Tile_AV1.
++  #define CONFIG_AV1_D3D11VA_HWACCEL 0
++  #define CONFIG_AV1_D3D11VA2_HWACCEL 0
+ #else
+   #define CONFIG_D3D11VA 0
+   #define CONFIG_VP9_D3D11VA_HWACCEL 0
+diff --git a/media/ffvpx/libavcodec/moz.build b/media/ffvpx/libavcodec/moz.build
+index 12c667b..2bed429 100644
+--- a/media/ffvpx/libavcodec/moz.build
++++ b/media/ffvpx/libavcodec/moz.build
+@@ -729,7 +729,6 @@ DIRS += [
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows" and not CONFIG["MOZ_FFVPX_AUDIOONLY"]:
+     SOURCES += [
+         'dxva2.c',
+-        'dxva2_av1.c',
+         'dxva2_vp9.c',
+     ]
+ 
+diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
+index 0fb5c53..6837280 100644
+--- a/widget/windows/nsWindow.cpp
++++ b/widget/windows/nsWindow.cpp
+@@ -94,6 +94,37 @@
+ #include <propvarutil.h>
+ #include <propkey.h>
+ 
++// Windows SDK 10.0.19041 predates the Windows 11 DWM attributes and enums
++// used for dark mode and mica. Provide fallbacks so this file compiles with
++// the XP-compatible toolchain (these paths are runtime-gated on Windows 10+).
++#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1
++#  define DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 19
++#endif
++#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
++#  define DWMWA_USE_IMMERSIVE_DARK_MODE 20
++#endif
++#ifndef DWMWA_WINDOW_CORNER_PREFERENCE
++#  define DWMWA_WINDOW_CORNER_PREFERENCE 33
++#endif
++#ifndef DWMWA_SYSTEMBACKDROP_TYPE
++#  define DWMWA_SYSTEMBACKDROP_TYPE 38
++#endif
++#if !defined(NTDDI_WIN11_GE)
++enum DWM_SYSTEMBACKDROP_TYPE {
++  DWMSBT_AUTO = 0,
++  DWMSBT_NONE = 1,
++  DWMSBT_MAINWINDOW = 2,
++  DWMSBT_TRANSIENTWINDOW = 3,
++  DWMSBT_TABBEDWINDOW = 4,
++};
++enum DWM_WINDOW_CORNER_PREFERENCE {
++  DWMWCP_DEFAULT = 0,
++  DWMWCP_DONOTROUND = 1,
++  DWMWCP_ROUND = 2,
++  DWMWCP_ROUNDSMALL = 3,
++};
++#endif
++
+ #include "mozilla/Logging.h"
+ #include "prtime.h"
+ #include "prenv.h"
