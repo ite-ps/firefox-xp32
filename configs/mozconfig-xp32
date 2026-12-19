@@ -13,8 +13,8 @@
 # Use FWDK-15's MSVC 14.16 headers/libraries and Windows SDK 10.0.19041 when
 # present; this prevents mozilla's bootstrap from downloading a newer MSVC
 # toolchain whose STL imports Vista+ SRWLock/condition-variable APIs.
-if test -z "$VC_PATH" -a -d "/c/FWDK-15/MSVC15"; then
-    export VC_PATH="C:/FWDK-15/MSVC15"
+if test -z "$VC_PATH" -a -d "/c/FWDK-15/VC/Tools/MSVC/14.50.35717"; then
+    export VC_PATH="C:/FWDK-15/VC/Tools/MSVC/14.50.35717"
 fi
 if test -z "$WINDOWSSDKDIR" -a -d "/c/FWDK-15/Windows Kits/10"; then
     export WINDOWSSDKDIR="C:/FWDK-15/Windows Kits/10"

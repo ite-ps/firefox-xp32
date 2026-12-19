@@ -15,8 +15,8 @@ RUST9X_DIR="${RUST9X_DIR:-/c/rust9x}"
 FWDK_DIR="${FWDK_DIR:-/c/FWDK-15}"
 export WIN32_REDIST_DIR="${WIN32_REDIST_DIR:-C:/DEV/W32Redist/x86}"
 export WIN_UCRT_REDIST_DIR="${WIN_UCRT_REDIST_DIR:-C:/DEV/UCRTRedist/r86}"
-if [ -z "${VC_PATH:-}" ] && [ -d "$FWDK_DIR/MSVC15" ]; then
-    export VC_PATH="$(cygpath -w "$FWDK_DIR/MSVC15" 2>/dev/null || echo "C:/FWDK-15/MSVC15")"
+if [ -z "${VC_PATH:-}" ] && [ -f "$FWDK_DIR/VC/Tools/MSVC/14.50.35717/include/yvals_core.h" ]; then
+    export VC_PATH="$(cygpath -w "$FWDK_DIR/VC/Tools/MSVC/14.50.35717" 2>/dev/null || echo "C:/FWDK-15/VC/Tools/MSVC/14.50.35717")"
 fi
 if [ -z "${WINDOWSSDKDIR:-}" ] && [ -d "$FWDK_DIR/Windows Kits/10" ]; then
     export WINDOWSSDKDIR="$(cygpath -w "$FWDK_DIR/Windows Kits/10" 2>/dev/null || echo "C:/FWDK-15/Windows Kits/10")"

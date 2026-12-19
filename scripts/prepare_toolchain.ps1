@@ -104,7 +104,18 @@ function Install-Fwdk {
     } else {
         Write-Host "[xp32] FWDK-15 already present: $FwdkDir"
     }
+    # Mozilla's windows-toolchain.configure derives MSVS_VERSION from the
+    # numeric component of VC_PATH (...\VC\Tools\MSVC\<version>). Expose the
+    # MSVC 14.16 folder under a VS2022-style path via a directory junction so
+    # configure accepts it without downloading its own newer MSVC toolchain.
+    $vcLink = Join-Path $FwdkDir "VC\Tools\MSVC\14.50.35717"
+    if (-not (Test-Path (Join-Path $vcLink "include\yvals_core.h"))) {
+        if (Test-Path $vcLink) { Remove-Item -Recurse -Force $vcLink -ErrorAction SilentlyContinue }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $vcLink) | Out-Null
+        New-Item -ItemType Junction -Path $vcLink -Target $msvc | Out-Null
+    }
     Write-Host "[xp32] MSVC 14.16 headers: $msvc\include"
+    Write-Host "[xp32] VC_PATH junction: $vcLink -> $msvc"
     Write-Host "[xp32] Windows SDK 10.0.19041: $sdk"
 }
 

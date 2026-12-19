@@ -120,7 +120,9 @@ bash scripts/build-xp32.sh
 Скрипт:
 
 * проверяет наличие `firefox-src/.xp32-patches-applied`, rust9x, FWDK-15 и каталогов DLL;
-* выставляет `VC_PATH=C:/FWDK-15/MSVC15`, `WINDOWSSDKDIR=C:/FWDK-15/Windows Kits/10`,
+* выставляет `VC_PATH=C:/FWDK-15/VC/Tools/MSVC/14.50.35717` (junction на
+  `MSVC15`, чтобы configure увидел версию 14.50 и выставил `MSVS_VERSION`),
+  `WINDOWSSDKDIR=C:/FWDK-15/Windows Kits/10`,
   `RUSTC`/`CARGO` на rust9x и `MOZCONFIG=configs/mozconfig-xp32`;
 * выполняет `./mach build` и `./mach package`.
 
