@@ -79,6 +79,12 @@ jobs:
             C:\DEV\downloads
           key: xp32-${{ runner.os }}-v4-${{ hashFiles('scripts/prepare_source.py', 'scripts/prepare_toolchain.ps1') }}
 
+      - name: Restore build object cache
+        uses: actions/cache@v4
+        with:
+          path: firefox-src/obj-i686-rust9x-windows-msvc
+          key: xp32-obj-v1-${{ hashFiles('configs/mozconfig-xp32', 'patches/local/*.patch', 'scripts/build-xp32.sh') }}
+
       - name: Locate clang-cl
         shell: pwsh
         run: |
@@ -110,6 +116,14 @@ jobs:
         run: |
           set USE_MINTTY=0
           call C:\mozilla-build\start-shell.bat -here -c "bash scripts/ci-build.sh"
+
+      - name: Save build object cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: firefox-src/obj-i686-rust9x-windows-msvc
+          key: xp32-obj-v1-${{ hashFiles('configs/mozconfig-xp32', 'patches/local/*.patch', 'scripts/build-xp32.sh') }}
 
       - name: Verify PE compatibility
         continue-on-error: true

@@ -61,3 +61,15 @@ diff --git a/mozglue/misc/PreXULSkeletonUI.cpp b/mozglue/misc/PreXULSkeletonUI.c
  #include <math.h>
  #include <limits.h>
  #include <cmath>
+diff --git a/security/sandbox/chromium/base/strings/to_string.h b/security/sandbox/chromium/base/strings/to_string.h
+--- a/security/sandbox/chromium/base/strings/to_string.h
++++ b/security/sandbox/chromium/base/strings/to_string.h
+@@ -157,7 +157,7 @@
+            requires(const ElementType& t) {
+              { ToString(t) };
+            })
+-constexpr std::string ToString(span<ElementType, Extent, InternalPtrType> r) {
++std::string ToString(span<ElementType, Extent, InternalPtrType> r) {
+   std::string out = "[";
+   if constexpr (to_string_internal::SpanConvertsToStringView<ElementType>) {
+     const auto sv = as_string_view(r);
