@@ -1,0 +1,364 @@
+diff --git a/browser/app/nmhproxy/moz.build b/browser/app/nmhproxy/moz.build
+index f0620fe..de10b22 100644
+--- a/browser/app/nmhproxy/moz.build
++++ b/browser/app/nmhproxy/moz.build
+@@ -11,3 +11,7 @@ RUST_PROGRAMS += [
+ # needed here. Bug 1772575 is filed to implement that.
+ if CONFIG["OS_ARCH"] == "Darwin":
+     LDFLAGS += ["-Wl,-rpath,@executable_path"]
++
++if CONFIG["OS_TARGET"] == "WINNT" and CONFIG["CC_TYPE"] == "clang-cl":
++    # Windows XP loader requires subsystem version <= 5.01.
++    LDFLAGS += ["-SUBSYSTEM:CONSOLE,5.01"]
+diff --git a/browser/app/pbproxy/moz.build b/browser/app/pbproxy/moz.build
+index ec44327..b452fc4 100644
+--- a/browser/app/pbproxy/moz.build
++++ b/browser/app/pbproxy/moz.build
+@@ -11,6 +11,10 @@ if CONFIG["OS_TARGET"] == "WINNT" and CONFIG["CC_TYPE"] in ("gcc", "clang"):
+         "-municode",
+     ]
+ 
++if CONFIG["OS_TARGET"] == "WINNT" and CONFIG["CC_TYPE"] == "clang-cl":
++    # Windows XP loader requires subsystem version <= 5.01.
++    LDFLAGS += ["-SUBSYSTEM:WINDOWS,5.01"]
++
+ RCINCLUDE = "pbproxy.rc"
+ DEFINES["UNICODE"] = 1
+ DEFINES["MOZ_APP_NAME"] = 'L"{}"'.format(CONFIG["MOZ_APP_NAME"])
+diff --git a/build/win32/w2kcompat/xp_forwarders_kernel32.asm b/build/win32/w2kcompat/xp_forwarders_kernel32.asm
+index 6346071..631cdab 100644
+--- a/build/win32/w2kcompat/xp_forwarders_kernel32.asm
++++ b/build/win32/w2kcompat/xp_forwarders_kernel32.asm
+@@ -8,6 +8,17 @@
+ 
+ EXTERN _LibInitOnceBeginInitialize@16 : PROC
+ EXTERN _LibInitOnceComplete@12 : PROC
++EXTERN _LibInitializeSRWLock@4 : PROC
++EXTERN _LibAcquireSRWLockExclusive@4 : PROC
++EXTERN _LibAcquireSRWLockShared@4 : PROC
++EXTERN _LibReleaseSRWLockExclusive@4 : PROC
++EXTERN _LibReleaseSRWLockShared@4 : PROC
++EXTERN _LibTryAcquireSRWLockExclusive@4 : PROC
++EXTERN _LibTryAcquireSRWLockShared@4 : PROC
++EXTERN _LibInitializeConditionVariable@4 : PROC
++EXTERN _LibSleepConditionVariableSRW@16 : PROC
++EXTERN _LibWakeConditionVariable@4 : PROC
++EXTERN _LibWakeAllConditionVariable@4 : PROC
+ 
+ .code
+ 
+@@ -34,6 +45,62 @@ ___std_init_once_complete@12 PROC
+     jmp _LibInitOnceComplete@12
+ ___std_init_once_complete@12 ENDP
+ 
++
++PUBLIC _InitializeSRWLock@4
++_InitializeSRWLock@4 PROC
++    jmp _LibInitializeSRWLock@4
++_InitializeSRWLock@4 ENDP
++
++PUBLIC _AcquireSRWLockExclusive@4
++_AcquireSRWLockExclusive@4 PROC
++    jmp _LibAcquireSRWLockExclusive@4
++_AcquireSRWLockExclusive@4 ENDP
++
++PUBLIC _AcquireSRWLockShared@4
++_AcquireSRWLockShared@4 PROC
++    jmp _LibAcquireSRWLockShared@4
++_AcquireSRWLockShared@4 ENDP
++
++PUBLIC _ReleaseSRWLockExclusive@4
++_ReleaseSRWLockExclusive@4 PROC
++    jmp _LibReleaseSRWLockExclusive@4
++_ReleaseSRWLockExclusive@4 ENDP
++
++PUBLIC _ReleaseSRWLockShared@4
++_ReleaseSRWLockShared@4 PROC
++    jmp _LibReleaseSRWLockShared@4
++_ReleaseSRWLockShared@4 ENDP
++
++PUBLIC _TryAcquireSRWLockExclusive@4
++_TryAcquireSRWLockExclusive@4 PROC
++    jmp _LibTryAcquireSRWLockExclusive@4
++_TryAcquireSRWLockExclusive@4 ENDP
++
++PUBLIC _TryAcquireSRWLockShared@4
++_TryAcquireSRWLockShared@4 PROC
++    jmp _LibTryAcquireSRWLockShared@4
++_TryAcquireSRWLockShared@4 ENDP
++
++PUBLIC _InitializeConditionVariable@4
++_InitializeConditionVariable@4 PROC
++    jmp _LibInitializeConditionVariable@4
++_InitializeConditionVariable@4 ENDP
++
++PUBLIC _SleepConditionVariableSRW@16
++_SleepConditionVariableSRW@16 PROC
++    jmp _LibSleepConditionVariableSRW@16
++_SleepConditionVariableSRW@16 ENDP
++
++PUBLIC _WakeConditionVariable@4
++_WakeConditionVariable@4 PROC
++    jmp _LibWakeConditionVariable@4
++_WakeConditionVariable@4 ENDP
++
++PUBLIC _WakeAllConditionVariable@4
++_WakeAllConditionVariable@4 PROC
++    jmp _LibWakeAllConditionVariable@4
++_WakeAllConditionVariable@4 ENDP
++
+ CONST SEGMENT
+ 
+ PUBLIC __imp__InitOnceBeginInitialize@16
+@@ -48,6 +115,40 @@ __imp____std_init_once_begin_initialize@16 dd _LibInitOnceBeginInitialize@16
+ PUBLIC __imp____std_init_once_complete@12
+ __imp____std_init_once_complete@12 dd _LibInitOnceComplete@12
+ 
++
++PUBLIC __imp__InitializeSRWLock@4
++__imp__InitializeSRWLock@4 dd _LibInitializeSRWLock@4
++
++PUBLIC __imp__AcquireSRWLockExclusive@4
++__imp__AcquireSRWLockExclusive@4 dd _LibAcquireSRWLockExclusive@4
++
++PUBLIC __imp__AcquireSRWLockShared@4
++__imp__AcquireSRWLockShared@4 dd _LibAcquireSRWLockShared@4
++
++PUBLIC __imp__ReleaseSRWLockExclusive@4
++__imp__ReleaseSRWLockExclusive@4 dd _LibReleaseSRWLockExclusive@4
++
++PUBLIC __imp__ReleaseSRWLockShared@4
++__imp__ReleaseSRWLockShared@4 dd _LibReleaseSRWLockShared@4
++
++PUBLIC __imp__TryAcquireSRWLockExclusive@4
++__imp__TryAcquireSRWLockExclusive@4 dd _LibTryAcquireSRWLockExclusive@4
++
++PUBLIC __imp__TryAcquireSRWLockShared@4
++__imp__TryAcquireSRWLockShared@4 dd _LibTryAcquireSRWLockShared@4
++
++PUBLIC __imp__InitializeConditionVariable@4
++__imp__InitializeConditionVariable@4 dd _LibInitializeConditionVariable@4
++
++PUBLIC __imp__SleepConditionVariableSRW@16
++__imp__SleepConditionVariableSRW@16 dd _LibSleepConditionVariableSRW@16
++
++PUBLIC __imp__WakeConditionVariable@4
++__imp__WakeConditionVariable@4 dd _LibWakeConditionVariable@4
++
++PUBLIC __imp__WakeAllConditionVariable@4
++__imp__WakeAllConditionVariable@4 dd _LibWakeAllConditionVariable@4
++
+ CONST ENDS
+ 
+ END
+diff --git a/build/win32/w2kcompat/xp_kernel32.cpp b/build/win32/w2kcompat/xp_kernel32.cpp
+index f5a7dd2..78d34a9 100644
+--- a/build/win32/w2kcompat/xp_kernel32.cpp
++++ b/build/win32/w2kcompat/xp_kernel32.cpp
+@@ -228,3 +228,192 @@ extern "C" void __cdecl __std_swap_ranges_trivially_swappable_noalias(
+   }
+ }
+ #endif
++
++
++// ---------------------------------------------------------------------------
++// Windows 7+ SRW locks / condition variables needed by Rust std / llama.cpp
++// on XP. Shared locks are implemented as exclusive to keep the ABI simple.
++// ---------------------------------------------------------------------------
++#if defined(_M_IX86) || defined(_M_X64)
++#ifndef ERROR_TIMEOUT
++#define ERROR_TIMEOUT 1460
++#endif
++struct XpSrwLock {
++  CRITICAL_SECTION cs;
++};
++
++struct XpCondWaiter {
++  HANDLE event;
++  XpCondWaiter* prev;
++  XpCondWaiter* next;
++  bool signaled;
++};
++
++struct XpCondVar {
++  CRITICAL_SECTION cs;
++  XpCondWaiter* head;
++  XpCondWaiter* tail;
++};
++
++static XpSrwLock* xp_get_srw(void* volatile* slot) {
++  void* existing = InterlockedCompareExchangePointer(slot, nullptr, nullptr);
++  if (existing) return static_cast<XpSrwLock*>(existing);
++  XpSrwLock* created =
++      static_cast<XpSrwLock*>(HeapAlloc(GetProcessHeap(), 0, sizeof(XpSrwLock)));
++  if (!created) return nullptr;
++  InitializeCriticalSection(&created->cs);
++  void* previous = InterlockedCompareExchangePointer(slot, created, nullptr);
++  if (previous) {
++    DeleteCriticalSection(&created->cs);
++    HeapFree(GetProcessHeap(), 0, created);
++    return static_cast<XpSrwLock*>(previous);
++  }
++  return created;
++}
++
++static XpCondVar* xp_get_cv(void* volatile* slot) {
++  void* existing = InterlockedCompareExchangePointer(slot, nullptr, nullptr);
++  if (existing) return static_cast<XpCondVar*>(existing);
++  XpCondVar* created =
++      static_cast<XpCondVar*>(HeapAlloc(GetProcessHeap(), 0, sizeof(XpCondVar)));
++  if (!created) return nullptr;
++  InitializeCriticalSection(&created->cs);
++  created->head = nullptr;
++  created->tail = nullptr;
++  void* previous = InterlockedCompareExchangePointer(slot, created, nullptr);
++  if (previous) {
++    DeleteCriticalSection(&created->cs);
++    HeapFree(GetProcessHeap(), 0, created);
++    return static_cast<XpCondVar*>(previous);
++  }
++  return created;
++}
++
++extern "C" void WINAPI LibInitializeSRWLock(void* lock) {
++  *reinterpret_cast<void* volatile*>(lock) = nullptr;
++}
++
++extern "C" void WINAPI LibAcquireSRWLockExclusive(void* lock) {
++  XpSrwLock* l = xp_get_srw(reinterpret_cast<void* volatile*>(lock));
++  if (l) EnterCriticalSection(&l->cs);
++}
++
++extern "C" void WINAPI LibAcquireSRWLockShared(void* lock) {
++  LibAcquireSRWLockExclusive(lock);
++}
++
++extern "C" void WINAPI LibReleaseSRWLockExclusive(void* lock) {
++  void* p = *reinterpret_cast<void* volatile*>(lock);
++  if (p) LeaveCriticalSection(&static_cast<XpSrwLock*>(p)->cs);
++}
++
++extern "C" void WINAPI LibReleaseSRWLockShared(void* lock) {
++  LibReleaseSRWLockExclusive(lock);
++}
++
++extern "C" BOOL WINAPI LibTryAcquireSRWLockExclusive(void* lock) {
++  XpSrwLock* l = xp_get_srw(reinterpret_cast<void* volatile*>(lock));
++  return (l && TryEnterCriticalSection(&l->cs)) ? TRUE : FALSE;
++}
++
++extern "C" BOOL WINAPI LibTryAcquireSRWLockShared(void* lock) {
++  return LibTryAcquireSRWLockExclusive(lock);
++}
++
++extern "C" void WINAPI LibInitializeConditionVariable(void* cv) {
++  *reinterpret_cast<void* volatile*>(cv) = nullptr;
++}
++
++extern "C" BOOL WINAPI LibSleepConditionVariableSRW(void* cvslot, void* lock,
++                                                   DWORD timeout, ULONG flags) {
++  (void)flags;
++  XpCondVar* cv = xp_get_cv(reinterpret_cast<void* volatile*>(cvslot));
++  if (!cv) {
++    SetLastError(ERROR_OUTOFMEMORY);
++    return FALSE;
++  }
++  HANDLE ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++  if (!ev) return FALSE;
++
++  XpCondWaiter waiter;
++  waiter.event = ev;
++  waiter.prev = cv->tail;
++  waiter.next = nullptr;
++  waiter.signaled = false;
++
++  EnterCriticalSection(&cv->cs);
++  if (cv->tail) {
++    cv->tail->next = &waiter;
++  } else {
++    cv->head = &waiter;
++  }
++  cv->tail = &waiter;
++  LeaveCriticalSection(&cv->cs);
++
++  LibReleaseSRWLockExclusive(lock);
++  DWORD result = WaitForSingleObject(ev, timeout);
++  LibAcquireSRWLockExclusive(lock);
++
++  bool wasSignaled;
++  EnterCriticalSection(&cv->cs);
++  wasSignaled = waiter.signaled;
++  if (!wasSignaled) {
++    if (waiter.prev) {
++      waiter.prev->next = waiter.next;
++    } else {
++      cv->head = waiter.next;
++    }
++    if (waiter.next) {
++      waiter.next->prev = waiter.prev;
++    } else {
++      cv->tail = waiter.prev;
++    }
++  }
++  LeaveCriticalSection(&cv->cs);
++  CloseHandle(ev);
++
++  if (result == WAIT_OBJECT_0 && wasSignaled) return TRUE;
++  if (result == WAIT_TIMEOUT) SetLastError(ERROR_TIMEOUT);
++  return FALSE;
++}
++
++extern "C" void WINAPI LibWakeConditionVariable(void* cvslot) {
++  XpCondVar* cv =
++      static_cast<XpCondVar*>(*reinterpret_cast<void* volatile*>(cvslot));
++  if (!cv) return;
++  EnterCriticalSection(&cv->cs);
++  XpCondWaiter* waiter = cv->head;
++  if (waiter) {
++    cv->head = waiter->next;
++    if (waiter->next) {
++      waiter->next->prev = nullptr;
++    } else {
++      cv->tail = nullptr;
++    }
++    waiter->prev = nullptr;
++    waiter->next = nullptr;
++    waiter->signaled = true;
++    SetEvent(waiter->event);
++  }
++  LeaveCriticalSection(&cv->cs);
++}
++
++extern "C" void WINAPI LibWakeAllConditionVariable(void* cvslot) {
++  XpCondVar* cv =
++      static_cast<XpCondVar*>(*reinterpret_cast<void* volatile*>(cvslot));
++  if (!cv) return;
++  EnterCriticalSection(&cv->cs);
++  XpCondWaiter* waiter = cv->head;
++  cv->head = nullptr;
++  cv->tail = nullptr;
++  while (waiter) {
++    XpCondWaiter* next = waiter->next;
++    waiter->prev = nullptr;
++    waiter->next = nullptr;
++    waiter->signaled = true;
++    SetEvent(waiter->event);
++    waiter = next;
++  }
++  LeaveCriticalSection(&cv->cs);
++}
++#endif
+diff --git a/toolkit/components/telemetry/pingsender/moz.build b/toolkit/components/telemetry/pingsender/moz.build
+index 8ffee8b..43ae1be 100644
+--- a/toolkit/components/telemetry/pingsender/moz.build
++++ b/toolkit/components/telemetry/pingsender/moz.build
+@@ -18,6 +18,9 @@ if CONFIG["OS_TARGET"] != "Android":
+     ]
+ 
+ if CONFIG["OS_TARGET"] == "WINNT":
++    if CONFIG["CC_TYPE"] == "clang-cl":
++        # Windows XP loader requires subsystem version <= 5.01.
++        LDFLAGS += ["-SUBSYSTEM:CONSOLE,5.01"]
+     UNIFIED_SOURCES += [
+         "pingsender_win.cpp",
+     ]
