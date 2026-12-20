@@ -1,0 +1,32 @@
+diff --git a/build/win32/w2kcompat/xp_kernel32.cpp b/build/win32/w2kcompat/xp_kernel32.cpp
+index b6aff1f..31ef458 100644
+--- a/build/win32/w2kcompat/xp_kernel32.cpp
++++ b/build/win32/w2kcompat/xp_kernel32.cpp
+@@ -124,3 +124,15 @@ extern "C" BOOL WINAPI LibInitOnceComplete(
+ ){
+     return !RtlRunOnceComplete( lpInitOnce, dwFlags, lpContext );
+ }
++
++
++// Windows SDK 10.0.19041 + MSVC 14.16 CRT predate the on-demand dynamic TLS
++// helpers emitted by newer clang-cl builds (-fms-compatibility-version >=
++// 19.25). Provide minimal compatible definitions so modules using
++// thread_local link with the XP-compatible runtime.
++extern "C" {
++#if defined(_M_IX86) || defined(_M_X64)
++__declspec(thread) unsigned char __tls_guard = 1;
++void __dyn_tls_on_demand_init(void) {}
++#endif
++}
+diff --git a/memory/replace/logalloc/replay/moz.build b/memory/replace/logalloc/replay/moz.build
+index cc057e5..64b048e 100644
+--- a/memory/replace/logalloc/replay/moz.build
++++ b/memory/replace/logalloc/replay/moz.build
+@@ -76,6 +76,7 @@ LOCAL_INCLUDES += [
+ # Link replace-malloc and the default allocator.
+ USE_LIBS += [
+     "memory",
++    "xp_kernel32",
+ ]
+ 
+ # The memory library defines this, so it's needed here too.
