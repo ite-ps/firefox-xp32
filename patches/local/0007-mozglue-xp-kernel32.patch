@@ -1,0 +1,12 @@
+diff --git a/mozglue/build/moz.build b/mozglue/build/moz.build
+index f8f01e9..36c7be3 100644
+--- a/mozglue/build/moz.build
++++ b/mozglue/build/moz.build
+@@ -91,4 +91,7 @@ if CONFIG["MOZ_LINKER"] and CONFIG["TARGET_CPU"] == "arm":
+ 
+ DIST_INSTALL = True
+ 
++if CONFIG["OS_TARGET"] == "WINNT":
++    USE_LIBS += ["xp_kernel32"]
++
+ include("replace_malloc.mozbuild")
