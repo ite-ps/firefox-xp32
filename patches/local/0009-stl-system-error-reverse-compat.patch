@@ -1,0 +1,111 @@
+diff --git a/build/win32/w2kcompat/xp_kernel32.cpp b/build/win32/w2kcompat/xp_kernel32.cpp
+index 31ef458..f5a7dd2 100644
+--- a/build/win32/w2kcompat/xp_kernel32.cpp
++++ b/build/win32/w2kcompat/xp_kernel32.cpp
+@@ -136,3 +136,95 @@ __declspec(thread) unsigned char __tls_guard = 1;
+ void __dyn_tls_on_demand_init(void) {}
+ #endif
+ }
++
++
++// ---------------------------------------------------------------------------
++// VS2019 16.7 STL compatibility helpers missing from MSVC 14.16 CRT
++// ---------------------------------------------------------------------------
++#if defined(_M_IX86) || defined(_M_X64)
++#include <stddef.h>
++extern "C" size_t __stdcall __std_get_string_size_without_trailing_whitespace(
++    const char* s, size_t n) noexcept {
++  if (!s) return 0;
++  while (n > 0) {
++    const char c = s[n - 1];
++    if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v') {
++      --n;
++    } else {
++      break;
++    }
++  }
++  return n;
++}
++
++extern "C" size_t __stdcall __std_system_error_allocate_message(
++    unsigned long message_id, char** ptr_str) noexcept {
++  if (!ptr_str) return 0;
++  *ptr_str = nullptr;
++  char* buffer = nullptr;
++  const DWORD chars = FormatMessageA(
++      FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
++          FORMAT_MESSAGE_IGNORE_INSERTS,
++      nullptr, message_id, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
++      reinterpret_cast<LPSTR>(&buffer), 0, nullptr);
++  if (chars == 0 || buffer == nullptr) return 0;
++  size_t len = chars;
++  if (len > 0 && buffer[len - 1] == '\0') --len;
++  len = __std_get_string_size_without_trailing_whitespace(buffer, len);
++  buffer[len] = '\0';
++  *ptr_str = buffer;
++  return len;
++}
++
++extern "C" void __stdcall __std_system_error_deallocate_message(
++    char* str) noexcept {
++  if (str) LocalFree(str);
++}
++
++static void xp_reverse_trivially_swappable(void* first, void* last,
++                                           unsigned elem_size) {
++  unsigned char* f = static_cast<unsigned char*>(first);
++  unsigned char* l = static_cast<unsigned char*>(last);
++  const size_t count =
++      (l > f) ? static_cast<size_t>(l - f) / elem_size : 0;
++  for (size_t i = 0; i < count / 2; ++i) {
++    unsigned char* a = f + i * elem_size;
++    unsigned char* b = f + (count - 1 - i) * elem_size;
++    for (unsigned j = 0; j < elem_size; ++j) {
++      const unsigned char t = a[j];
++      a[j] = b[j];
++      b[j] = t;
++    }
++  }
++}
++
++extern "C" void __cdecl __std_reverse_trivially_swappable_1(
++    void* first, void* last) noexcept {
++  xp_reverse_trivially_swappable(first, last, 1);
++}
++extern "C" void __cdecl __std_reverse_trivially_swappable_2(
++    void* first, void* last) noexcept {
++  xp_reverse_trivially_swappable(first, last, 2);
++}
++extern "C" void __cdecl __std_reverse_trivially_swappable_4(
++    void* first, void* last) noexcept {
++  xp_reverse_trivially_swappable(first, last, 4);
++}
++extern "C" void __cdecl __std_reverse_trivially_swappable_8(
++    void* first, void* last) noexcept {
++  xp_reverse_trivially_swappable(first, last, 8);
++}
++extern "C" void __cdecl __std_swap_ranges_trivially_swappable_noalias(
++    void* first1, void* last1, void* first2) noexcept {
++  unsigned char* a = static_cast<unsigned char*>(first1);
++  unsigned char* end = static_cast<unsigned char*>(last1);
++  unsigned char* b = static_cast<unsigned char*>(first2);
++  while (a < end) {
++    const unsigned char t = *a;
++    *a = *b;
++    *b = t;
++    ++a;
++    ++b;
++  }
++}
++#endif
+diff --git a/gfx/swiftshader/moz.build.common b/gfx/swiftshader/moz.build.common
+index 95a878e..7953cf2 100644
+--- a/gfx/swiftshader/moz.build.common
++++ b/gfx/swiftshader/moz.build.common
+@@ -22,3 +22,6 @@ if CONFIG['MOZ_WIDGET_TOOLKIT'] == 'windows':
+     DEFINES['_ENABLE_EXTENDED_ALIGNED_STORAGE'] = True
+ 
+     DEFINES['MOZ_DISABLE_WINDOWS_WRAPPER'] = True
++
++    # XP-compatible TLS/call_once/system_error helper shims.
++    USE_LIBS += ['xp_kernel32']
