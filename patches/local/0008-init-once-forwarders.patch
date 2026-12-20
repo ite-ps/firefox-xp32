@@ -1,0 +1,62 @@
+diff --git a/browser/app/moz.build b/browser/app/moz.build
+index 7330553..2a4feb6 100644
+--- a/browser/app/moz.build
++++ b/browser/app/moz.build
+@@ -86,6 +86,7 @@ if CONFIG["OS_ARCH"] == "WINNT":
+     ]
+     USE_LIBS += [
+         "winlauncher",
++        "xp_kernel32",
+     ]
+     LOCAL_INCLUDES += [
+         "/browser/app/winlauncher",
+diff --git a/build/win32/w2kcompat/xp_forwarders_kernel32.asm b/build/win32/w2kcompat/xp_forwarders_kernel32.asm
+index 8df813c..6346071 100644
+--- a/build/win32/w2kcompat/xp_forwarders_kernel32.asm
++++ b/build/win32/w2kcompat/xp_forwarders_kernel32.asm
+@@ -21,6 +21,19 @@ _InitOnceComplete@12 PROC
+     jmp _LibInitOnceComplete@12
+ _InitOnceComplete@12 ENDP
+ 
++; VS2019 16.7 STL std::call_once imports these from the VC runtime, which is
++; absent in MSVC 14.16's vcruntime140.dll. Forward to the XP-compatible
++; InitOnce helpers in xp_kernel32.cpp.
++PUBLIC ___std_init_once_begin_initialize@16
++___std_init_once_begin_initialize@16 PROC
++    jmp _LibInitOnceBeginInitialize@16
++___std_init_once_begin_initialize@16 ENDP
++
++PUBLIC ___std_init_once_complete@12
++___std_init_once_complete@12 PROC
++    jmp _LibInitOnceComplete@12
++___std_init_once_complete@12 ENDP
++
+ CONST SEGMENT
+ 
+ PUBLIC __imp__InitOnceBeginInitialize@16
+@@ -29,6 +42,12 @@ __imp__InitOnceBeginInitialize@16 dd _LibInitOnceBeginInitialize@16
+ PUBLIC __imp__InitOnceComplete@12
+ __imp__InitOnceComplete@12 dd _LibInitOnceComplete@12
+ 
++PUBLIC __imp____std_init_once_begin_initialize@16
++__imp____std_init_once_begin_initialize@16 dd _LibInitOnceBeginInitialize@16
++
++PUBLIC __imp____std_init_once_complete@12
++__imp____std_init_once_complete@12 dd _LibInitOnceComplete@12
++
+ CONST ENDS
+ 
+ END
+diff --git a/config/external/mozinference/moz.build b/config/external/mozinference/moz.build
+index 9b78f07..65b03e3 100644
+--- a/config/external/mozinference/moz.build
++++ b/config/external/mozinference/moz.build
+@@ -9,5 +9,8 @@
+ GeckoSharedLibrary("mozinference")
+ SHARED_LIBRARY_NAME = "mozinference"
+ 
++if CONFIG["OS_TARGET"] == "WINNT":
++    USE_LIBS += ["xp_kernel32"]
++
+ # Export only the symbols we need for dynamic linking
+ SYMBOLS_FILE = "mozinference.symbols"
