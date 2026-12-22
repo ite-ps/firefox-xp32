@@ -20,7 +20,11 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
 | `mozconfig-xp32`, скрипты сборки и подготовки toolchain | ✅ добавлены |
 | Сборка и упаковка в Windows 10 VM (MozillaBuild + FWDK-15 + rust9x) | ✅ `firefox-153.10.0.en-US.win32.zip` собран |
 | Статическая проверка PE всех файлов пакета на XP-совместимость | ✅ `scripts/check_pe.py` — 0 ошибок |
+| Публикация готового архива | ✅ [Release v153.10.0-xp32](https://github.com/ite-ps/firefox-xp32/releases/tag/v153.10.0-xp32) |
 | Запуск на реальной Windows XP SP2/SP3 | ⚠️ **не выполнялся**: требуется чистая XP-машина/VM; см. [`docs/xp-test-checklist.md`](docs/xp-test-checklist.md) |
+
+**Готовый архив:** [`firefox-153.10.0.en-US.win32.zip`](https://github.com/ite-ps/firefox-xp32/releases/download/v153.10.0-xp32/firefox-153.10.0.en-US.win32.zip)
+(SHA-256 `001f429f3cf0a59d39a74e8c8f8b801ca39ddb0ea3674699c8440bf938e6eeac`).
 
 ## Что именно адаптировано под XP x86
 
