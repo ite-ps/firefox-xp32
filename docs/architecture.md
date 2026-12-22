@@ -24,21 +24,26 @@
    старые XP-восстанавливающие — последними), как это делает оригинальный
    `apply_patches.bat`.
 2. **`build/win32/w2kcompat`.** Статическая библиотека `xp_kernel32` на основе
-   EnlyzeWinCompatLib (MIT) добавляет в линкуемые модули (`xul`, `lgpllibs`,
-   `libGLESv2`) реализации/форвардеры API, появившихся после XP:
+   EnlyzeWinCompatLib (MIT) добавляет в линкуемые модули (`xul`,
+   `lgpllibs`, `libGLESv2`, `mozglue`, `firefox`, `mozinference`,
+   `swiftshader`, Rust-программы `pbproxy`/`pingsender`/`nmhproxy`)
+   реализации/форвардеры API, появившихся после XP:
    `InitOnceBeginInitialize`, `InitOnceComplete` (через
-   `RtlRunOnce*`/keyed events из ntdll) и др. Ассемблерные форвардеры
-   (`xp_forwarders_kernel32.asm`) для x86 обеспечивают stdcall-совместимые
-   символы и `__imp_*`. `toolkit/library/moz.build` и другие добавляют
-   `USE_LIBS += ["xp_kernel32"]`.
+   `RtlRunOnce*`/keyed events из ntdll), TLS-guard символы
+   `__dyn_tls_init/__dyn_tls_dtor`, `__std_init_once_*` и SRWLock/condition
+   variable шимы. Ассемблерные форвардеры (`xp_forwarders_kernel32.asm`) для
+   x86 обеспечивают stdcall-совместимые символы и `__imp_*`.
    Дополнительно патчи заменяют прямые импорты Vista+/Win7+ API на статические
    аналоги XP (`GetTickCount64` → `GetTickCount` с 64-битным расширением,
    `InitializeCriticalSectionEx` → `InitializeCriticalSection`, PSAPI-функции
-   `K32*` → `psapi.dll` и т. п.).
+   `K32*` → `psapi.dll` и т. п.), а локальные патчи `0006`–`0010` закрывают
+   оставшиеся TLS/STL/SRW-зависимости.
 3. **Целевая версия подсистемы.** В `build/moz.configure/windows.configure`
    возвращается `WIN32_GUI_EXE_LDFLAGS`/`WIN32_CONSOLE_EXE_LDFLAGS` с
    `-SUBSYSTEM:...,5.01`, чтобы загрузчик XP принял PE-файлы (upstream ставит
-   6.01/10.0).
+   6.01/10.0). Для Cargo-программ (`nmhproxy.exe`) локальный патч `0011`
+   добавляет `-C link-arg=-SUBSYSTEM:CONSOLE,5.01` в `force-cargo-program-build`
+   (`config/makefiles/rust.mk`).
 4. **DirectWrite на XP.** Современный Firefox рендерит текст через WebRender +
    DirectWrite (GDI/Cairo-путь удалён). Для XP используется сборка
    `dwrite_w2k.zip`: `DWrite.dll` (обёртка) + `dwrwrp.dll` + XP-совместимый
@@ -48,11 +53,16 @@
    обёртки указано с опечаткой (`dwrwp.dll`) — локальный патч
    `0001-fix-directwrite-wrapper-filename.patch` исправляет его на
    `dwrwrp.dll`.
-5. **Runtime DLL.** Патч `37c3ca0f…` также упаковывает `concrt140.dll`
-   (Concurrency Runtime, нужен `msvcp140`/STL на XP) и `api-ms-win-*.dll` +
-   `ucrtbase.dll` из `WIN_UCRT_REDIST_DIR`. Патч `1ab56570…` включает
-   `w2kcompat` в сборку, а также ослабляет проверку версии MSVC (поддержка
-   VS 2019+ в коде конфигурации).
+5. **Runtime DLL и очистка пакета.** Патч `37c3ca0f…` также упаковывает
+   `concrt140.dll` (Concurrency Runtime, нужен `msvcp140`/STL на XP) и
+   `api-ms-win-*.dll` + `ucrtbase.dll` из `WIN_UCRT_REDIST_DIR`. Патч
+   `1ab56570…` включает `w2kcompat` в сборку, а также ослабляет проверку
+   версии MSVC (поддержка VS 2019+ в коде конфигурации). Локальный патч `0011`
+   убирает из `package-manifest.in` и `browser/installer/Makefile.in`
+   компоненты, которые не могут загрузиться на XP и не импортируются самим
+   Firefox: WinAppSDK DLL (`CoreMessagingXP.dll`, `marshal.dll`,
+   `Microsoft.*.dll`), `desktop-launcher`, x64 `wow_helper.exe`,
+   `msvcp140_atomic_wait.dll` и `d3dcompiler_47.dll`.
 6. **ffvpx вместо системных медиа-кодеков.** Оверлей `media/ffvpx` содержит
    обновлённый ffmpeg-совместимый слой и XP-совместимые обходы (включая
    выключение части WMF/DXVA-путей, которые на XP недоступны).
@@ -64,6 +74,9 @@
    После применения REWORK-патчей `prepare_source.py` обновляет
    `.cargo-checksum.json` у 17 изменённых vendored-крейтов (`third_party/rust/*`),
    чтобы штатный Cargo не ругался на несовпадение контрольных сумм.
+   Локальные патчи `0008`–`0011` дополняют это форвардерами
+   `__std_init_once_*`, SRWLock/CondVar шимами и линковкой Cargo-программ с
+   подсистемой `5.01`.
 8. **C/C++ toolchain.** Используются FWDK-15 (MSVC 14.16-библиотеки,
    Windows SDK 10.0.19041) и clang-cl 21 из Mozilla toolchain; в mozconfig
    передаются `VC_PATH` (junction `FWDK-15\VC\Tools\MSVC\14.50.35717` →
@@ -86,7 +99,19 @@
    * `patches/local/0002-vs2019-16.7-cxx20-compat.patch` — адаптация
      Chromium/sandbox и `PreXULSkeletonUI` к возможностям STL 16.7 и SDK
      19041 (`copy_backward`, `ranges::remove*`, `string_view`, `constexpr
-     std::string`, `DWMWA_USE_IMMERSIVE_DARK_MODE`).
+     std::string`, `DWMWA_USE_IMMERSIVE_DARK_MODE`);
+   * `0003`–`0005` — экспорт `WinDCompCompat.h` для WebRender, DWM-enums и
+     отключение AV1 D3D11VA в ffvpx, декодирование не-UTF-8 вывода в
+     `mozprocess`;
+   * `0006`–`0010` — TLS-guard шимы, линковка `xp_kernel32` в дополнительные
+     модули, `__std_init_once_*` форвардеры, STL-хелперы `system_error` и
+     `reverse`, SRWLock/CondVar шимы и подсистема `5.01` для
+     `pbproxy`/`pingsender`/`nmhproxy`;
+   * `0011` — очистка пакета от не-XP компонентов и подсистема `5.01` для
+     Cargo-программ;
+   * `0012` — замена `PathCchCanonicalize` на `PathCanonicalizeW`, чтобы
+     `xul.dll` не импортировал отсутствующий на XP API-set
+     `api-ms-win-core-path-l1-1-0.dll`.
 
 ## Что отключено/упрощено и почему
 
@@ -111,15 +136,20 @@ XP нужно проверять отдельно.
 * все 262 патча REWORK по отдельности проходят `git apply --check
   --ignore-space-change` и применяются на дерево `da5b9b83d135`
   (с учётом override для `5e4ff4…`);
-* локальный патч `0001-…` корректно ложится поверх результата;
-* `configs/mozconfig-xp32` синтаксически соответствует рабочему конфигу r3dfox
-  (убран только r3dfox-брендинг и добавлены XP-комментарии);
-* `scripts/check_pe.py` протестирован на `dwrwrp.dll`, `DWrite.dll`,
-  `ucrtbase.dll` из `dwrite_w2k.zip`.
+* локальные патчи `0001`–`0012` применяются поверх результата REWORK;
+* сборка и упаковка выполнены в Windows 10 VM (MozillaBuild, FWDK-15,
+  rust9x 1.100.1): получен `firefox-153.10.0.en-US.win32.zip`;
+* `scripts/check_pe.py` по всем PE-файлам упакованного дерева `dist/firefox`
+  завершается с кодом 0: все EXE имеют `machine=0x014c` и
+  `subsystem=5.01`, post-XP статических импортов нет, все импортируемые
+  `api-ms-win-*.dll` присутствуют в пакете. Остаются только допустимые
+  предупреждения (версия подсистемы DLL, delay-load WinRT/оболочки,
+  системный `cfgmgr32.dll`).
 
 **Не проверено:**
 
-* компиляция и линковка на Windows (в Linux-окружении нет MSVC/SDK/Windows
-  toolchain);
-* запуск и стабильность на реальной Windows XP SP2/SP3;
+* запуск, отрисовка, сеть, медиа и стабильность на реальной Windows XP
+  SP2/SP3 (нужен прогон по `docs/xp-test-checklist.md`);
+* чистая пересборка с нуля после добавления последних локальных патчей
+  (в VM применялись инкрементально);
 * PGO-сборка.

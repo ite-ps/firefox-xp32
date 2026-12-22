@@ -1,0 +1,122 @@
+diff --git a/browser/installer/Makefile.in b/browser/installer/Makefile.in
+index 21e7320..53e110f 100644
+--- a/browser/installer/Makefile.in
++++ b/browser/installer/Makefile.in
+@@ -53,9 +53,6 @@ DEFINES += -DJAREXT=
+ 
+ ifdef MOZ_ANGLE_RENDERER
+ DEFINES += -DMOZ_ANGLE_RENDERER=$(MOZ_ANGLE_RENDERER)
+-ifdef MOZ_D3DCOMPILER_VISTA_DLL
+-DEFINES += -DMOZ_D3DCOMPILER_VISTA_DLL=$(MOZ_D3DCOMPILER_VISTA_DLL)
+-endif
+ endif
+ 
+ ifdef MOZ_ENABLE_SKIA_PDF
+@@ -82,7 +79,6 @@ ifdef MSVC_C_RUNTIME_1_DLL
+ DEFINES += -DMSVC_C_RUNTIME_1_DLL=$(MSVC_C_RUNTIME_1_DLL)
+ endif
+ DEFINES += -DMSVC_CXX_RUNTIME_DLL=$(MSVC_CXX_RUNTIME_DLL)
+-DEFINES += -DMSVC_CXX_RUNTIME_ATOMIC_WAIT_DLL=$(MSVC_CXX_RUNTIME_ATOMIC_WAIT_DLL)
+ DEFINES += -DMSVC_CONCUR_RUNTIME_DLL=$(MSVC_CONCUR_RUNTIME_DLL)
+ endif
+ ifdef WIN_UCRT_REDIST_DIR
+diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+index c309c8c..c716093 100644
+--- a/browser/installer/package-manifest.in
++++ b/browser/installer/package-manifest.in
+@@ -102,7 +102,6 @@
+ @BINPATH@/@MSVC_C_RUNTIME_1_DLL@
+ #endif
+ @BINPATH@/@MSVC_CXX_RUNTIME_DLL@
+-@BINPATH@/@MSVC_CXX_RUNTIME_ATOMIC_WAIT_DLL@
+ @BINPATH@/@MSVC_CONCUR_RUNTIME_DLL@
+ #endif
+ #if MOZ_PACKAGE_WIN_UCRT_DLLS
+@@ -111,17 +110,6 @@
+ @BINPATH@/DWrite.dll
+ @BINPATH@/dwrwrp.dll
+ #endif
+-; Windows App SDK DLLs
+-@BINPATH@/@DLL_PREFIX@CoreMessagingXP@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@marshal@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.InputStateManager@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.Internal.FrameworkUdk@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.UI.Composition.OSSupport@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.UI.Input@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.UI.Windowing.Core@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.UI.Windowing@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.WindowsAppRuntime@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@Microsoft.WindowsAppRuntime.Insights.Resource@DLL_SUFFIX@
+ #endif
+ #ifdef MOZ_GTK
+ ; This is a standalone binary launched by Firefox on Linux to verify
+@@ -158,7 +146,6 @@
+ @BINPATH@/msvcp*.dll
+ @BINPATH@/libEGL.dll
+ @BINPATH@/libGLESv2.dll
+-@BINPATH@/d3dcompiler_47.dll
+ #endif
+ 
+ #ifdef ONNX_RUNTIME
+@@ -229,10 +216,6 @@
+ @BINPATH@/libGLESv2.dll
+ @BINPATH@/libswiftshader_libEGL.dll
+ @BINPATH@/libswiftshader_libGLESv2.dll
+-
+-#ifdef MOZ_D3DCOMPILER_VISTA_DLL
+-@BINPATH@/@MOZ_D3DCOMPILER_VISTA_DLL@
+-#endif
+ #endif # MOZ_ANGLE_RENDERER
+ 
+ #ifdef MOZ_DXCOMPILER
+@@ -388,14 +371,6 @@ bin/libfreebl_64int_3.so
+ @RESPATH@/chrome/pippki.manifest
+ 
+ ; For process sandboxing
+-#if defined(MOZ_SANDBOX)
+-#if defined(XP_WIN)
+-#if defined(WOW_HELPER)
+-@BINPATH@/wow_helper.exe
+-#endif
+-#endif
+-#endif
+-
+ #if defined(MOZ_SANDBOX)
+ #if defined(XP_LINUX)
+ @BINPATH@/@DLL_PREFIX@mozsandbox@DLL_SUFFIX@
+@@ -482,10 +457,6 @@ bin/libfreebl_64int_3.so
+ @RESPATH@/jogfile.json
+ #endif
+ 
+-#if defined(DESKTOP_LAUNCHER_ENABLED)
+-@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@
+-#endif
+-
+ #if defined(BUILT_BY_MOZILLA)
+ @RESPATH@/distribution/*
+ #endif
+diff --git a/build/win32/moz.build b/build/win32/moz.build
+index fe124d3..141e678 100644
+--- a/build/win32/moz.build
++++ b/build/win32/moz.build
+@@ -29,7 +29,6 @@ if CONFIG["WIN32_REDIST_DIR"] and CONFIG["COMPILE_ENVIRONMENT"]:
+         "MSVC_C_RUNTIME_DLL",
+         "MSVC_C_RUNTIME_1_DLL",
+         "MSVC_CXX_RUNTIME_DLL",
+-        "MSVC_CXX_RUNTIME_ATOMIC_WAIT_DLL",
+         "MSVC_CONCUR_RUNTIME_DLL",
+     ]:
+         if CONFIG[f]:
+diff --git a/config/makefiles/rust.mk b/config/makefiles/rust.mk
+index 06893db..557fd0f 100644
+--- a/config/makefiles/rust.mk
++++ b/config/makefiles/rust.mk
+@@ -632,7 +632,7 @@ program_features_flag := --features '$(addsuffix $(COMMA),$(RUST_PROGRAM_FEATURE
+ 
+ force-cargo-program-build: $(call resfile,module)
+ 	$(call BUILDSTATUS,START_Rust $(RUST_CARGO_PROGRAMS))
+-	$(call CARGO_BUILD) $(addprefix --bin ,$(RUST_CARGO_PROGRAMS)) $(cargo_target_flag) $(program_features_flag) -- $(addprefix -C link-arg=$(CURDIR)/,$(call resfile,module)) $(CARGO_RUSTCFLAGS)
++	$(call CARGO_BUILD) $(addprefix --bin ,$(RUST_CARGO_PROGRAMS)) $(cargo_target_flag) $(program_features_flag) -- $(addprefix -C link-arg=$(CURDIR)/,$(call resfile,module)) -C link-arg=-SUBSYSTEM:CONSOLE,5.01 $(CARGO_RUSTCFLAGS)
+ 	$(call BUILDSTATUS,END_Rust $(RUST_CARGO_PROGRAMS))
+ 
+ $(foreach RUST_PROGRAM,$(RUST_PROGRAMS), $(eval $(call make_cargo_rule,$(RUST_PROGRAM),force-cargo-program-build,$(call resfile,module))))

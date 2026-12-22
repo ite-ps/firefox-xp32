@@ -16,10 +16,11 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
 |---|---|
 | Применение всех 262 патчей REWORK к исходникам `da5b9b83d135` | ✅ проверено (`git apply --check` по одному) |
 | Исправление битого патча `5e4ff4aeae…` | ✅ `patches/overrides/` |
-| Исправление имени `dwrwrp.dll` в упаковке DirectWrite | ✅ `patches/local/0001-…` |
+| Локальные исправления `patches/local/0001…0012` | ✅ применены и проверены на сборке |
 | `mozconfig-xp32`, скрипты сборки и подготовки toolchain | ✅ добавлены |
-| Статическая проверка PE-бинарников на XP-совместимость | ✅ `scripts/check_pe.py` |
-| Сборка бинарника и запуск на реальной Windows XP | ⚠️ **не выполнялись здесь**: в окружении нет Windows/MSVC/Windows SDK; собирать нужно на Windows-машине по инструкции ниже |
+| Сборка и упаковка в Windows 10 VM (MozillaBuild + FWDK-15 + rust9x) | ✅ `firefox-153.10.0.en-US.win32.zip` собран |
+| Статическая проверка PE всех файлов пакета на XP-совместимость | ✅ `scripts/check_pe.py` — 0 ошибок |
+| Запуск на реальной Windows XP SP2/SP3 | ⚠️ **не выполнялся**: требуется чистая XP-машина/VM; см. [`docs/xp-test-checklist.md`](docs/xp-test-checklist.md) |
 
 ## Что именно адаптировано под XP x86
 
@@ -43,7 +44,21 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
   * `patches/local/0002-vs2019-16.7-cxx20-compat.patch` — совместимость кода
     Firefox/Chromium со STL VS2019 16.7 и Windows SDK 10.0.19041
     (`std::ranges::copy_backward`, `std::ranges::remove*`, `string_view` из
-    span, `DWMWA_USE_IMMERSIVE_DARK_MODE`, `constexpr std::string`).
+    span, `DWMWA_USE_IMMERSIVE_DARK_MODE`, `constexpr std::string`);
+  * `0003`–`0005` — экспорт `WinDCompCompat.h`, DWM/ffvpx-фолбэки для SDK
+    19041 (отключение AV1 D3D11VA) и устойчивое декодирование вывода
+    инструментов в `mozprocess`;
+  * `0006`–`0010` — TLS-guard шимы, `xp_kernel32` в `mozglue`, `firefox`,
+    `mozinference` и `swiftshader`; форвардеры `__std_init_once_*`;
+    `system_error`/`reverse`-хелперы STL; SRWLock/CondVar шимы и подсистема
+    `5.01` для `pbproxy`, `pingsender`, `nmhproxy`;
+  * `patches/local/0011-xp-package-cleanup-and-cargo-subsystem.patch` —
+    удаление из пакета несовместимых с XP WinAppSDK/`desktop-launcher`/
+    `wow_helper`/`msvcp140_atomic_wait`/`d3dcompiler_47`, а также передача
+    `-SUBSYSTEM:CONSOLE,5.01` cargo-программам (`nmhproxy.exe`);
+  * `patches/local/0012-avoid-pathcch-api-set-import.patch` — замена
+    `PathCchCanonicalize` (импорт из отсутствующего на XP
+    `api-ms-win-core-path-l1-1-0.dll`) на `PathCanonicalizeW` из `shlwapi.dll`.
 * **Конфигурация сборки:** `configs/mozconfig-xp32` (target
   `i686-rust9x-windows-msvc`, отключены accessibility, backgroundtasks,
   crashreporter, updater и др.; включены jemalloc/ffvpx-пути, LTO — в полном
@@ -54,8 +69,10 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
   compat-макросами для `vcruntime.h`, rust9x 1.100.1 (Rust с ported std для
   Windows 9x/2000/XP/Vista, target `i686-rust9x-windows-msvc`) и UCRT/DirectWrite
   с XP-совместимыми `ucrtbase.dll`, `DWrite.dll`, `dwrwrp.dll`.
-* **Проверка:** `scripts/check_pe.py` проверяет PE32-бинарники на машину i386,
-  версию подсистемы ≤ 5.01 и импорты API, отсутствующих в XP.
+* **Проверка:** `scripts/check_pe.py` проверяет PE32-бинарники (можно передать
+  каталог пакета целиком) на машину i386, подсистему ≤ 5.01 для EXE, импорты
+  API, отсутствующих в XP, и наличие в пакете всех импортируемых API-set DLL
+  (`api-ms-win-*`).
 
 ## Сборка через GitHub Actions
 
@@ -104,10 +121,10 @@ bash scripts/build-xp32.sh
 Подробная инструкция, включая PGO, установку зависимостей и разбор ошибок:
 [`docs/build-windows.md`](docs/build-windows.md).
 
-После сборки проверьте бинарники:
+После сборки проверьте все PE-файлы упакованного дерева:
 
 ```powershell
-python scripts\check_pe.py firefox-src\obj-*\dist\bin\firefox.exe firefox-src\obj-*\dist\bin\xul.dll
+python scripts\check_pe.py firefox-src\obj-i686-rust9x-windows-msvc\dist\firefox
 ```
 
 ## Структура репозитория
@@ -134,9 +151,10 @@ docs/
 
 ## Ограничения и важные оговорки
 
-* **Бинарник здесь не собран и на XP не проверялся.** Проверено только то, что
-  патчи чисто ложатся на исходники и что конфигурация/скрипты согласованы.
-  Для получения `.exe` нужна Windows-машина с MSVC/SDK (см. документацию).
+* **Сборка проверена статически, но не запуском на XP.** Пакет
+  `firefox-153.10.0.en-US.win32.zip` собран на Windows 10 VM и проходит
+  `scripts/check_pe.py` без ошибок; запуск на чистой Windows XP SP2/SP3 ещё
+  требуется выполнить по чек-листу.
 * **Нужны поставляемые DLL:** `DWrite.dll` + `dwrwrp.dll` (XP-обёртка
   DirectWrite от mjd7989), XP-совместимый `ucrtbase.dll`, `api-ms-win-*.dll`,
   `msvcp140.dll`, `vcruntime140.dll`, `concrt140.dll` (версии 14.16 из FWDK-15).
@@ -151,10 +169,12 @@ docs/
 * **Это неофициальная сборка.** Брендинг Firefox/логотипы Mozilla не
   используются как официальные; `MOZILLA_OFFICIAL=1` в mozconfig нужен только
   для совместимости сборочной инфраструктуры REWORK.
-* **Проверка импортов.** `scripts/check_pe.py` должен показывать для
-  `firefox.exe`/`xul.dll` только предупреждения (без строк `ERROR: post-XP
-  imports`). Если появились post-XP импорты — не используйте для сборки
-  MSVC/STL новее FWDK-15 (14.16) и не подменяйте rust9x обычным rustup Rust.
+* **Проверка импортов.** `scripts/check_pe.py` по каталогу пакета должен
+  завершаться с кодом 0 и не выводить строк `ERROR:`. Предупреждения о DLL
+  с версией подсистемы выше 5.01 допустимы: загрузчик XP проверяет подсистему
+  только у EXE, но не у DLL. Если появились post-XP импорты — не используйте
+  для сборки MSVC/STL новее FWDK-15 (14.16) и не подменяйте rust9x обычным
+  rustup Rust.
 
 ## Источники и лицензии
 

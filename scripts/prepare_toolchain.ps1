@@ -9,8 +9,7 @@
   2. Downloads and unpacks the prebuilt rust9x 1.100.1 toolchain
      (i686-rust9x-windows-msvc) into C:\rust9x.
   3. Prepares C:\DEV\W32Redist\x86 from FWDK's MSVC 14.16 redist (these are
-     the last VC++ runtime DLLs compatible with Windows XP) plus
-     msvcp140_atomic_wait.dll from the installed Visual Studio redist.
+     the last VC++ runtime DLLs compatible with Windows XP).
   4. Prepares C:\DEV\UCRTRedist\r86 from FWDK's x86 UCRT API sets, replacing
      ucrtbase.dll and adding DWrite.dll + dwrwrp.dll from the XP-compatible
      DirectWrite package (mjd7989's dwrite_w2k.zip).
@@ -233,30 +232,6 @@ function Prepare-Dlls {
         Write-Host "[xp32] MSVC runtime source (XP-compatible 14.16): $vc141"
         foreach ($n in @("vcruntime140.dll", "msvcp140.dll", "concrt140.dll")) {
             Copy-Item -Force (Join-Path $vc141 $n) $W32Redist
-        }
-    }
-
-    # msvcp140_atomic_wait.dll is referenced by browser/installer/package-manifest.in,
-    # but Firefox on XP never imports it. Keep a copy from the installed VS redist
-    # so packaging succeeds (this is what upstream REWORK packages does too).
-    $atomicWait = Join-Path $W32Redist "msvcp140_atomic_wait.dll"
-    if (-not (Test-Path $atomicWait)) {
-        $pf86 = [Environment]::GetFolderPath("ProgramFilesX86")
-        $searchRoots = @(
-            (Join-Path $pf86 "Microsoft Visual Studio"),
-            (Join-Path $env:ProgramFiles "Microsoft Visual Studio")
-        ) | Where-Object { $_ -and (Test-Path $_) }
-        foreach ($root in $searchRoots) {
-            $found = Get-ChildItem -Path $root -Recurse -Filter "msvcp140_atomic_wait.dll" -ErrorAction SilentlyContinue |
-                Where-Object { $_.FullName -match '\\x86\\' } | Select-Object -First 1
-            if ($found) {
-                Copy-Item -Force $found.FullName $atomicWait
-                Write-Host "[xp32] msvcp140_atomic_wait.dll source: $($found.FullName)"
-                break
-            }
-        }
-        if (-not (Test-Path $atomicWait)) {
-            Write-Warning "[xp32] msvcp140_atomic_wait.dll not found in Visual Studio redist; packaging may fail until it is copied to $W32Redist"
         }
     }
 

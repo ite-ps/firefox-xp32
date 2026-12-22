@@ -3,14 +3,22 @@
 Проверять на чистой Windows XP SP3 (и, если возможно, XP SP2) без One Core API —
 порт не должен от него зависеть.
 
+## Перед запуском (статическая проверка)
+
+- [ ] Распакованный пакет проходит `python scripts/check_pe.py <папка пакета>`
+      с кодом 0 и без строк `ERROR:` (допустимы только предупреждения).
+- [ ] В каталоге пакета нет `msvcp140_atomic_wait.dll`, `CoreMessagingXP.dll`,
+      `marshal.dll`, `Microsoft.*.dll`, `desktop-launcher`, `wow_helper.exe`,
+      `d3dcompiler_47.dll`.
+
 ## Запуск и базовые функции
 
 - [ ] `firefox.exe --no-remote -profile C:\FirefoxXPProfile` запускается без
       ошибок «не найдена точка входа»/«не найден DLL».
 - [ ] В каталоге установки присутствуют: `firefox.exe`, `xul.dll`,
       `gkcodecs.dll`, `DWrite.dll`, `dwrwrp.dll`, `ucrtbase.dll`,
-      `api-ms-win-crt-*.dll`, `concrt140.dll`, `msvcp140*.dll`,
-      `vcruntime140*.dll`.
+      `api-ms-win-crt-*.dll`, `concrt140.dll`, `msvcp140.dll`,
+      `vcruntime140.dll`.
 - [ ] `about:support` открывается; в таблице версий виден target
       `i686`/Windows XP, не пустые поля.
 - [ ] Страница `https://example.com` открывается, HTTPS/TLS работает.

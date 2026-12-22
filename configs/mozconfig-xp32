@@ -37,7 +37,7 @@ export MOZ_SOURCE_CHANGESET=iloveneedingtobodgechangesetfornoreason
 
 # Runtime DLL directories prepared by scripts/prepare_toolchain.ps1.
 # Layout expected in WIN32_REDIST_DIR:
-#   vcruntime140.dll, msvcp140.dll, msvcp140_atomic_wait.dll, concrt140.dll
+#   vcruntime140.dll, msvcp140.dll, concrt140.dll
 # Layout expected in WIN_UCRT_REDIST_DIR:
 #   api-ms-win-crt-*.dll, ucrtbase.dll (XP build from dwrite_w2k.zip),
 #   DWrite.dll, dwrwrp.dll (XP DirectWrite wrapper)

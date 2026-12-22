@@ -8,9 +8,8 @@ Windows-версия rustc/cargo). Готовый бинарник затем з
 
 * Windows 10/11 x64, 8+ ГБ ОЗУ, 35+ ГБ свободного места.
 * **Visual Studio 2022 Build Tools** с workload «Desktop development with C++»
-  (нужны в основном для clang-cl/ATL-заголовков и выгрузки
-  `msvcp140_atomic_wait.dll`). Собственно заголовки/библиотеки MSVC для сборки
-  берутся из FWDK-15 (MSVC 14.16).
+  (нужны в основном для clang-cl/ATL-заголовков и `mach bootstrap`). Собственно
+  заголовки/библиотеки MSVC для сборки берутся из FWDK-15 (MSVC 14.16).
 * **Clang/LLD для Firefox** — ставится через `./mach bootstrap` (нужен clang-cl
   ≥ 19, см. `build/moz.configure/toolchain.configure`). При ручной установке
   убедитесь, что `clang-cl.exe` и `lld-link.exe` есть в `PATH`.
@@ -40,8 +39,8 @@ python scripts\prepare_source.py all
    Для патча `5e4ff4aeaeda75735743446987ab2f637ec780f4` берётся исправленная
    версия из `patches/overrides/` (в оригинале 16 файловых секций продублированы).
 3. Полностью заменяет `media/ffvpx` оверлеем `third_party/rework-153.10.0/ffvpx`.
-4. Применяет локальные патчи из `patches/local/` (сейчас —
-   `0001-fix-directwrite-wrapper-filename.patch`).
+4. Применяет все локальные патчи из `patches/local/` (`0001…0012`) в порядке
+   имён.
 5. Создаёт маркер `firefox-src/.xp32-patches-applied`.
 
 Полезные ключи:
@@ -78,9 +77,8 @@ powershell -ExecutionPolicy Bypass -File scripts\prepare_toolchain.ps1
   `github.com/rust9x/rust/releases/tag/rust9x-1.100.1-v1`) и распаковывает в
   `C:\rust9x`; это Rust с ported std для Windows 9x/2000/XP/Vista и target
   `i686-rust9x-windows-msvc`;
-* копирует в `C:\DEV\W32Redist\x86` три XP-совместимые DLL 14.16 из FWDK;
-  `msvcp140_atomic_wait.dll` берётся из установленной Visual Studio (на XP она
-  не импортируется, нужна только для упаковки);
+* копирует в `C:\DEV\W32Redist\x86` три XP-совместимые DLL 14.16 из FWDK
+  (`vcruntime140.dll`, `msvcp140.dll`, `concrt140.dll`);
 * копирует x86 `api-ms-win-*.dll` из FWDK (`Windows Kits\10\Redist\ucrt\DLLs\r86`)
   в `C:\DEV\UCRTRedist\r86`;
 * скачивает `dwrite_w2k.zip` (сборка mjd7989) и кладёт туда же `DWrite.dll`,
@@ -91,7 +89,6 @@ powershell -ExecutionPolicy Bypass -File scripts\prepare_toolchain.ps1
 ```
 C:\DEV\W32Redist\x86\
   concrt140.dll  msvcp140.dll  vcruntime140.dll   (все 14.16, из FWDK-15)
-  msvcp140_atomic_wait.dll                        (из Visual Studio redist)
 C:\DEV\UCRTRedist\r86\
   api-ms-win-*.dll (из FWDK Windows Kits\10\Redist\ucrt\DLLs\r86)
   DWrite.dll  dwrwrp.dll  ucrtbase.dll
@@ -167,27 +164,34 @@ gh run download -R <user>/firefox-xp32 -n firefox-xp32-win32
 
 ```powershell
 python scripts\check_pe.py `
-  firefox-src\obj-i686-rust9x-windows-msvc\dist\bin\firefox.exe `
-  firefox-src\obj-i686-rust9x-windows-msvc\dist\bin\xul.dll `
-  firefox-src\obj-i686-rust9x-windows-msvc\dist\bin\gkcodecs.dll
+  firefox-src\obj-i686-rust9x-windows-msvc\dist\firefox
 ```
 
-Скрипт должен показать `machine=0x014c`, `subsystem=5.01` и не выдать ошибок
-`post-XP imports`. Предупреждения о delay-load (`dwrite.dll`, `d3d11.dll`,
-`dxgi.dll` и т. п.) — нормальны: на XP эти библиотеки либо поставляются рядом
-(`DWrite.dll`), либо не используются.
+Можно передать и отдельные файлы, и каталог (он рекурсивно обходится в поисках
+`.exe`/`.dll`). Скрипт должен завершиться с кодом 0 и не вывести ни одной
+строки `ERROR:`. Все EXE (`firefox.exe`, `plugin-container.exe`,
+`private_browsing.exe`, `pingsender.exe`, `nmhproxy.exe`) должны иметь
+`machine=0x014c`, `subsystem=5.01`; статические импорты не должны ссылаться на
+post-XP API, а все импортируемые `api-ms-win-*.dll` должны присутствовать в
+каталоге пакета.
 
-Файлы `DWrite.dll`/`dwrwrp.dll` проверять строгим XP-фильтром не нужно:
-`DWrite.dll` — это обёртка, которая сама грузит `DWriteCore`/`dwrwrp` и имеет
-версию подсистемы 6.0.
+Предупреждения о версии подсистемы DLL (например, `DWrite.dll`, `ucrtbase.dll`,
+`api-ms-win-*.dll`) — нормальны: загрузчик Windows XP проверяет версию
+подсистемы только у EXE. Предупреждения о delay-load (`api-ms-win-core-winrt-*`,
+`shlwapi.dll`, `shell32.dll` и т. п.) тоже допустимы: такие вызовы не
+происходят при загрузке. `DWrite.dll` — это XP-обёртка, которая сама грузит
+`DWriteCore`/`dwrwrp` и не импортирует post-XP API из своего кода.
 
 ## 6. Запуск на Windows XP
 
 1. Распакуйте zip/installer в отдельный каталог, например
    `C:\Program Files\FirefoxXP`.
 2. Убедитесь, что рядом с `firefox.exe` лежат `DWrite.dll`, `dwrwrp.dll`,
-   `ucrtbase.dll`, `api-ms-win-*.dll`, `concrt140.dll`, `msvcp140*.dll`,
-   `vcruntime140.dll` (упаковка REWORK кладёт их в `dist/bin`).
+   `ucrtbase.dll`, `api-ms-win-*.dll`, `concrt140.dll`, `msvcp140.dll`,
+   `vcruntime140.dll` (упаковка кладёт их в `dist/firefox`). В пакет
+   намеренно не включаются несовместимые с XP WinAppSDK DLL,
+   `msvcp140_atomic_wait.dll`, `desktop-launcher`, `wow_helper.exe` (x64) и
+   `d3dcompiler_47.dll`.
 3. Запускайте с отдельным профилем (рекомендация REWORK):
 
    ```bat
@@ -213,6 +217,6 @@ python scripts\check_pe.py `
 | `Cannot find rustc` / цель `i686-rust9x-windows-msvc` не найдена | Используется обычный rustc вместо rust9x. Проверьте `which rustc` в MozillaBuild — должен быть `/c/rust9x/bin/rustc.exe`, а `VC_PATH`/`WINDOWSSDKDIR` указывать на `/c/FWDK-15` (скрипт сборки делает это сам). |
 | Ошибка `the listed checksum of ... has changed` (Cargo) | Не обновлены `.cargo-checksum.json` для пропатченных vendored-крейтов; пересоздайте исходники через `prepare_source.py all --force`. |
 | Ошибка упаковки: нет `dwrwp.dll` | Не применён локальный патч `patches/local/0001-…`. Пересоздайте исходники через `prepare_source.py all --force` или примените патч вручную. |
-| Ошибка упаковки: нет `msvcp140_atomic_wait.dll` | В `WIN32_REDIST_DIR` не хватает DLL x86; скопируйте из `Microsoft.VC143.CRT` x86. |
-| `firefox.exe` не запускается на XP, «не найдена точка входа» / нет DLL | Проверьте `check_pe.py` на `firefox.exe`, `xul.dll`, `gkcodecs.dll`; убедитесь, что все поставляемые DLL лежат рядом с `firefox.exe`. |
+| `check_pe.py`: static import from API-set DLL ... is not bundled | В пакете нет нужного `api-ms-win-*.dll`, либо код получил статический импорт из `api-ms-win-core-path-l1-1-0.dll` (`PathCchCanonicalize`); убедитесь, что применён локальный патч `0012`, а `WIN_UCRT_REDIST_DIR` содержит API-set DLL. |
+| `firefox.exe` не запускается на XP, «не найдена точка входа» / нет DLL | Проверьте `python scripts\check_pe.py <папка пакета>`; убедитесь, что все поставляемые DLL лежат рядом с `firefox.exe`, а версия подсистемы у EXE равна `5.01`. |
 | На XP нет звука MP3 / не работает WebGL | Примените `configs\xp32-user.js` или выставьте prefs из него в `about:config`. |

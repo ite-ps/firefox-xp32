@@ -1,0 +1,21 @@
+diff --git a/widget/windows/WinUtils.cpp b/widget/windows/WinUtils.cpp
+index cbfd1d2..6ed70b8 100644
+--- a/widget/windows/WinUtils.cpp
++++ b/widget/windows/WinUtils.cpp
+@@ -1698,9 +1698,13 @@ bool WinUtils::RunningFromANetworkDrive() {
+ /* static */
+ bool WinUtils::CanonicalizePath(nsAString& aPath) {
+   wchar_t tempPath[MAX_PATH + 1];
+-  HRESULT hr = PathCchCanonicalize(tempPath, std::size(tempPath),
+-                                   (char16ptr_t)PromiseFlatString(aPath).get());
+-  if (FAILED(hr)) {
++  const nsString& flatPath = PromiseFlatString(aPath);
++  // PathCchCanonicalize lives in api-ms-win-core-path-l1-1-0.dll, which does
++  // not exist on Windows XP. Use the shlwapi equivalent present since Win2000.
++  if (flatPath.Length() >= std::size(tempPath)) {
++    return false;
++  }
++  if (!PathCanonicalizeW(tempPath, flatPath.get())) {
+     return false;
+   }
+   aPath = tempPath;

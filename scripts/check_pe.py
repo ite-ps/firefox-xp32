@@ -3,11 +3,16 @@
 
 Usage:
     python scripts/check_pe.py path/to/firefox.exe path/to/xul.dll ...
+    python scripts/check_pe.py path/to/package_dir
 
 Checks:
   * machine is i386 (x86), not x64/ARM64
-  * PE optional-header subsystem version is <= 5.01 (Windows XP)
+  * PE optional-header subsystem version is <= 5.01 for executables (Windows
+    XP loader enforces it only for EXEs; DLL subsystem versions are ignored and
+    reported as warnings unless --strict-dll-subsystem is used)
   * static imports do not reference a curated list of post-XP APIs
+  * static imports from bundled API-set DLLs (api-ms-win-*) resolve to a DLL
+    actually present in the install tree
   * warns about DLL imports that do not exist on stock Windows XP
   * warns about delay-loaded post-XP DLLs (informational)
 
@@ -135,12 +140,30 @@ ALLOWED_BUNDLED_DLLS = {
     "msvcp140.dll",
     "msvcp140_1.dll",
     "msvcp140_2.dll",
-    "msvcp140_atomic_wait.dll",
     "msvcp140_codecvt_ids.dll",
     "vcruntime140.dll",
     "vcruntime140_1.dll",
     "concrt140.dll",
     "vccorlib140.dll",
+}
+
+# DLLs built as part of Firefox itself and shipped next to firefox.exe.
+BUNDLED_FIREFOX_DLLS = {
+    "clearkey.dll",
+    "freebl3.dll",
+    "gkcodecs.dll",
+    "installationdirlayout.dll",
+    "libegl.dll",
+    "libglesv2.dll",
+    "libswiftshader_libegl.dll",
+    "libswiftshader_libglesv2.dll",
+    "lgpllibs.dll",
+    "mozavcodec.dll",
+    "mozavutil.dll",
+    "mozglue.dll",
+    "mozinference.dll",
+    "nss3.dll",
+    "softokn3.dll",
 }
 
 # DLLs that do not ship with Windows XP (some are bundled or resolved lazily,
@@ -173,6 +196,7 @@ KNOWN_XP_DLLS = {
     "advapi32.dll",
     "avifil32.dll",
     "cabinet.dll",
+    "cfgmgr32.dll",
     "comctl32.dll",
     "comdlg32.dll",
     "crypt32.dll",
@@ -252,6 +276,7 @@ DELAY_LOAD_NOTE_DLLS = {
 class PEInfo:
     path: Path
     machine: int = 0
+    is_dll: bool = False
     magic: int = 0
     major_subsystem: int = 0
     minor_subsystem: int = 0
@@ -300,6 +325,8 @@ def parse_pe(path: Path) -> PEInfo:
         info.errors.append("missing PE signature")
         return info
     info.machine = _u16(data, pe_off + 4)
+    characteristics = _u16(data, pe_off + 22)
+    info.is_dll = bool(characteristics & 0x2000)  # IMAGE_FILE_DLL
     num_sections = _u16(data, pe_off + 6)
     size_opt = _u16(data, pe_off + 20)
     opt = pe_off + 24
@@ -393,7 +420,41 @@ def parse_pe(path: Path) -> PEInfo:
     return info
 
 
-def check(info: PEInfo, expect_xp: bool = True) -> list[str]:
+def _find_package_root(path: Path) -> Path:
+    """Best-effort install-tree root for resolving bundled DLL imports."""
+    directory = path.resolve().parent
+    for _ in range(6):
+        if (directory / "xul.dll").exists() or (directory / "firefox.exe").exists():
+            return directory
+        if directory.parent == directory:
+            break
+        directory = directory.parent
+    return path.resolve().parent
+
+
+_root_cache: dict[Path, set[str]] = {}
+
+
+def _available_dlls(path: Path) -> set[str]:
+    root = _find_package_root(path)
+    if root not in _root_cache:
+        names: set[str] = set()
+        try:
+            for entry in root.iterdir():
+                if entry.is_file():
+                    names.add(entry.name.lower())
+        except OSError:
+            pass
+        _root_cache[root] = names
+    return _root_cache[root]
+
+
+def check(
+    info: PEInfo,
+    expect_xp: bool = True,
+    strict_dll_subsystem: bool = False,
+    available_dlls: set[str] | None = None,
+) -> list[str]:
     problems: list[str] = []
     warnings: list[str] = []
     if info.errors:
@@ -403,17 +464,39 @@ def check(info: PEInfo, expect_xp: bool = True) -> list[str]:
             f"{info.path}: machine 0x{info.machine:04x} is not i386 (0x014c)"
         )
     if (info.major_subsystem, info.minor_subsystem) > (5, 1):
-        problems.append(
-            f"{info.path}: subsystem version "
-            f"{info.major_subsystem}.{info.minor_subsystem:02d} > 5.01 "
-            "(Windows will refuse to load it on XP)"
-        )
+        version = f"{info.major_subsystem}.{info.minor_subsystem:02d}"
+        if info.is_dll and not strict_dll_subsystem:
+            warnings.append(
+                f"{info.path}: DLL subsystem version {version} > 5.01 "
+                "(ignored by the Windows XP loader for DLLs)"
+            )
+        else:
+            problems.append(
+                f"{info.path}: subsystem version {version} > 5.01 "
+                "(Windows will refuse to load it on XP)"
+            )
+    # DLL subsystem versions are ignored by the XP loader, but the file still
+    # needs an x86 machine type; parse_pe has already checked PE32 magic.
     for dll, funcs in sorted(info.imports.items()):
-        is_bundled = dll in ALLOWED_BUNDLED_DLLS or dll.startswith("api-ms-win-")
-        if dll not in KNOWN_XP_DLLS and not is_bundled and dll not in KNOWN_POST_XP_DLLS:
+        dll_l = dll.lower()
+        is_api_set = dll_l.startswith("api-ms-win-")
+        is_bundled = dll_l in ALLOWED_BUNDLED_DLLS or is_api_set
+        is_firefox_dll = dll_l in BUNDLED_FIREFOX_DLLS
+        if is_api_set:
+            if available_dlls is not None and dll_l not in available_dlls:
+                problems.append(
+                    f"{info.path}: static import from API-set DLL '{dll}' "
+                    "is not bundled in the install tree"
+                )
+        elif (
+            dll_l not in KNOWN_XP_DLLS
+            and not is_bundled
+            and not is_firefox_dll
+            and dll_l not in KNOWN_POST_XP_DLLS
+        ):
             warnings.append(f"{info.path}: imports unknown/non-XP DLL '{dll}'")
-        elif dll in KNOWN_POST_XP_DLLS and not is_bundled:
-            if dll in {"dwrite.dll", "dwrwrp.dll", "ucrtbase.dll"}:
+        elif dll_l in KNOWN_POST_XP_DLLS and not is_bundled:
+            if dll_l in {"dwrite.dll", "dwrwrp.dll", "ucrtbase.dll"}:
                 warnings.append(
                     f"{info.path}: imports '{dll}' (must be bundled in the install dir on XP)"
                 )
@@ -421,6 +504,15 @@ def check(info: PEInfo, expect_xp: bool = True) -> list[str]:
                 warnings.append(
                     f"{info.path}: imports post-XP DLL '{dll}' (missing on stock XP)"
                 )
+        if (
+            dll_l in ALLOWED_BUNDLED_DLLS
+            and available_dlls is not None
+            and dll_l not in available_dlls
+        ):
+            problems.append(
+                f"{info.path}: imports bundled runtime DLL '{dll}' "
+                "which is missing from the install tree"
+            )
         bad = sorted(funcs & POST_XP_APIS)
         if bad and not is_bundled:
             # ucrt/msvc runtime DLLs are allowed to import their own APIs.
@@ -448,16 +540,41 @@ def main() -> int:
         action="store_true",
         help="do not fail on subsystem version > 5.01",
     )
+    ap.add_argument(
+        "--strict-dll-subsystem",
+        action="store_true",
+        help="also treat DLL subsystem versions > 5.01 as errors",
+    )
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
-    had_error = False
+    files: list[Path] = []
     for f in args.files:
+        if f.is_dir():
+            files.extend(
+                sorted(
+                    p
+                    for p in f.rglob("*")
+                    if p.is_file() and p.suffix.lower() in {".exe", ".dll"}
+                )
+            )
+        else:
+            files.append(f)
+    if not files:
+        print("No PE files found", file=sys.stderr)
+        return 2
+
+    had_error = False
+    for f in files:
         info = parse_pe(f)
         if args.no_xp_version_check:
             # downgrade version check for tools that are not run on XP
             pass
-        msgs = check(info)
+        msgs = check(
+            info,
+            strict_dll_subsystem=args.strict_dll_subsystem,
+            available_dlls=_available_dlls(f),
+        )
         problems = [m for m in msgs if not m.startswith("warning: ")]
         if args.no_xp_version_check:
             problems = [m for m in problems if "subsystem version" not in m]

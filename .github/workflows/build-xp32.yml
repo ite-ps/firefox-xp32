@@ -130,13 +130,16 @@ jobs:
           key: xp32-obj-v1-${{ hashFiles('configs/mozconfig-xp32', 'patches/local/*.patch', 'scripts/build-xp32.sh') }}
 
       - name: Verify PE compatibility
-        continue-on-error: true
         shell: pwsh
         run: |
           $obj = Get-ChildItem firefox-src -Directory -Filter "obj-*" | Select-Object -First 1
-          $bin = Join-Path $obj.FullName "dist\bin"
-          Get-ChildItem $bin | Where-Object { $_.Name -in @("firefox.exe", "xul.dll", "gkcodecs.dll", "lgpllibs.dll") } | Select-Object Name, Length | Format-Table -AutoSize
-          python scripts/check_pe.py (Join-Path $bin "firefox.exe") (Join-Path $bin "xul.dll") (Join-Path $bin "gkcodecs.dll")
+          $stage = Join-Path $obj.FullName "dist\firefox"
+          if (-not (Test-Path $stage)) {
+            # Fall back to dist/bin if packaging did not create the staging tree.
+            $stage = Join-Path $obj.FullName "dist\bin"
+          }
+          Get-ChildItem $stage -Filter *.exe | Select-Object Name, Length | Format-Table -AutoSize
+          python scripts/check_pe.py $stage
 
       - name: List build artifacts
         if: always()
