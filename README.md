@@ -16,15 +16,17 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
 |---|---|
 | Применение всех 262 патчей REWORK к исходникам `da5b9b83d135` | ✅ проверено (`git apply --check` по одному) |
 | Исправление битого патча `5e4ff4aeae…` | ✅ `patches/overrides/` |
-| Локальные исправления `patches/local/0001…0012` | ✅ применены и проверены на сборке |
+| Локальные исправления `patches/local/0001…0013` | ✅ применены и проверены на сборке |
 | `mozconfig-xp32`, скрипты сборки и подготовки toolchain | ✅ добавлены |
 | Сборка и упаковка в Windows 10 VM (MozillaBuild + FWDK-15 + rust9x) | ✅ `firefox-153.10.0.en-US.win32.zip` собран |
 | Статическая проверка PE всех файлов пакета на XP-совместимость | ✅ `scripts/check_pe.py` — 0 ошибок |
 | Публикация готового архива | ✅ [Release v153.10.0-xp32](https://github.com/ite-ps/firefox-xp32/releases/tag/v153.10.0-xp32) |
-| Запуск на реальной Windows XP SP2/SP3 | ⚠️ **не выполнялся**: требуется чистая XP-машина/VM; см. [`docs/xp-test-checklist.md`](docs/xp-test-checklist.md) |
+| Запуск на реальной Windows XP SP2/SP3 | ⚠️ первый запуск выявил отсутствие `inet_ntop` в `WS2_32.dll`; исправлено патчем `0013`, нужна повторная проверка |
 
 **Готовый архив:** [`firefox-153.10.0.en-US.win32.zip`](https://github.com/ite-ps/firefox-xp32/releases/download/v153.10.0-xp32/firefox-153.10.0.en-US.win32.zip)
-(SHA-256 `001f429f3cf0a59d39a74e8c8f8b801ca39ddb0ea3674699c8440bf938e6eeac`).
+(111 831 096 байт, SHA-256 `2483f70f329596a86aa0375c296e0f34279fd82e829a3ba1c8a26a81abc021cd`).
+В опубликованном архиве по сравнению с первым выпуском заменён только `xul.dll`
+(сборка с патчем `0013`).
 
 ## Что именно адаптировано под XP x86
 
@@ -62,7 +64,11 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
     `-SUBSYSTEM:CONSOLE,5.01` cargo-программам (`nmhproxy.exe`);
   * `patches/local/0012-avoid-pathcch-api-set-import.patch` — замена
     `PathCchCanonicalize` (импорт из отсутствующего на XP
-    `api-ms-win-core-path-l1-1-0.dll`) на `PathCanonicalizeW` из `shlwapi.dll`.
+    `api-ms-win-core-path-l1-1-0.dll`) на `PathCanonicalizeW` из `shlwapi.dll`;
+  * `patches/local/0013-avoid-inet-ntop-import-on-xp.patch` — замена
+    `inet_ntop()` (появился только в Windows Vista) в `NetAddr::ToStringBuffer`
+    на `PR_NetAddrToString()` из NSPR, чтобы `xul.dll` не импортировал
+    `inet_ntop` из `WS2_32.dll`.
 * **Конфигурация сборки:** `configs/mozconfig-xp32` (target
   `i686-rust9x-windows-msvc`, отключены accessibility, backgroundtasks,
   crashreporter, updater и др.; включены jemalloc/ffvpx-пути, LTO — в полном
@@ -75,7 +81,8 @@ XP/Vista/7 в актуальном Firefox, плюс локальные испр
   с XP-совместимыми `ucrtbase.dll`, `DWrite.dll`, `dwrwrp.dll`.
 * **Проверка:** `scripts/check_pe.py` проверяет PE32-бинарники (можно передать
   каталог пакета целиком) на машину i386, подсистему ≤ 5.01 для EXE, импорты
-  API, отсутствующих в XP, и наличие в пакете всех импортируемых API-set DLL
+  API, отсутствующих в XP (включая `inet_ntop`/`inet_pton`/`WSAPoll` из
+  `WS2_32.dll`), и наличие в пакете всех импортируемых API-set DLL
   (`api-ms-win-*`).
 
 ## Сборка через GitHub Actions
@@ -155,9 +162,14 @@ docs/
 
 ## Ограничения и важные оговорки
 
-* **Сборка проверена статически, но не запуском на XP.** Пакет
-  `firefox-153.10.0.en-US.win32.zip` собран на Windows 10 VM и проходит
-  `scripts/check_pe.py` без ошибок; запуск на чистой Windows XP SP2/SP3 ещё
+* **Сборка проверена статически; первый запуск на XP выявил `inet_ntop`.**
+  Пакет `firefox-153.10.0.en-US.win32.zip` собран на Windows 10 VM и проходит
+  `scripts/check_pe.py` без ошибок. При первом запуске на Windows XP загрузчик
+  остановился на ошибке «Точка входа в процедуру `inet_ntop` не найдена в
+  библиотеке DLL `WS2_32.dll`» (было в первом выпуске); патч `0013` убрал этот
+  импорт, `xul.dll` пересобран в VM, а релизный архив пересобран в CI заменой
+  этого `xul.dll` в первом архиве (остальные файлы без изменений) и прошёл
+  `scripts/check_pe.py`. Повторный запуск на чистой Windows XP SP2/SP3 ещё
   требуется выполнить по чек-листу.
 * **Нужны поставляемые DLL:** `DWrite.dll` + `dwrwrp.dll` (XP-обёртка
   DirectWrite от mjd7989), XP-совместимый `ucrtbase.dll`, `api-ms-win-*.dll`,
@@ -176,7 +188,8 @@ docs/
 * **Проверка импортов.** `scripts/check_pe.py` по каталогу пакета должен
   завершаться с кодом 0 и не выводить строк `ERROR:`. Предупреждения о DLL
   с версией подсистемы выше 5.01 допустимы: загрузчик XP проверяет подсистему
-  только у EXE, но не у DLL. Если появились post-XP импорты — не используйте
+  только у EXE, но не у DLL. Если появились post-XP импорты (в том числе
+  `inet_ntop`/`inet_pton`/`WSAPoll` из `WS2_32.dll`) — не используйте
   для сборки MSVC/STL новее FWDK-15 (14.16) и не подменяйте rust9x обычным
   rustup Rust.
 

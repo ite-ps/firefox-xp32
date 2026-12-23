@@ -39,7 +39,7 @@ python scripts\prepare_source.py all
    Для патча `5e4ff4aeaeda75735743446987ab2f637ec780f4` берётся исправленная
    версия из `patches/overrides/` (в оригинале 16 файловых секций продублированы).
 3. Полностью заменяет `media/ffvpx` оверлеем `third_party/rework-153.10.0/ffvpx`.
-4. Применяет все локальные патчи из `patches/local/` (`0001…0012`) в порядке
+4. Применяет все локальные патчи из `patches/local/` (`0001…0013`) в порядке
    имён.
 5. Создаёт маркер `firefox-src/.xp32-patches-applied`.
 
@@ -218,5 +218,6 @@ post-XP API, а все импортируемые `api-ms-win-*.dll` должн�
 | Ошибка `the listed checksum of ... has changed` (Cargo) | Не обновлены `.cargo-checksum.json` для пропатченных vendored-крейтов; пересоздайте исходники через `prepare_source.py all --force`. |
 | Ошибка упаковки: нет `dwrwp.dll` | Не применён локальный патч `patches/local/0001-…`. Пересоздайте исходники через `prepare_source.py all --force` или примените патч вручную. |
 | `check_pe.py`: static import from API-set DLL ... is not bundled | В пакете нет нужного `api-ms-win-*.dll`, либо код получил статический импорт из `api-ms-win-core-path-l1-1-0.dll` (`PathCchCanonicalize`); убедитесь, что применён локальный патч `0012`, а `WIN_UCRT_REDIST_DIR` содержит API-set DLL. |
-| `firefox.exe` не запускается на XP, «не найдена точка входа» / нет DLL | Проверьте `python scripts\check_pe.py <папка пакета>`; убедитесь, что все поставляемые DLL лежат рядом с `firefox.exe`, а версия подсистемы у EXE равна `5.01`. |
+| `check_pe.py`: post-XP imports from ws2_32.dll: `inet_ntop` (или `inet_pton`) | В коде используется `inet_ntop()`/`inet_pton()` из Vista+. Убедитесь, что применён локальный патч `0013` (в `netwerk/dns/DNS.cpp` используется `PR_NetAddrToString()` из NSPR). |
+| `firefox.exe` не запускается на XP, «не найдена точка входа» / нет DLL | Проверьте `python scripts\check_pe.py <папка пакета>`; убедитесь, что все поставляемые DLL лежат рядом с `firefox.exe`, а версия подсистемы у EXE равна `5.01`. Если в сообщении упоминается `inet_ntop` из `WS2_32.dll` — используется архив до патча `0013` или патч не применён при сборке. |
 | На XP нет звука MP3 / не работает WebGL | Примените `configs\xp32-user.js` или выставьте prefs из него в `about:config`. |

@@ -3,10 +3,16 @@
 Проверять на чистой Windows XP SP3 (и, если возможно, XP SP2) без One Core API —
 порт не должен от него зависеть.
 
+> Первый выпуск падал при запуске с ошибкой «Точка входа в процедуру `inet_ntop`
+> не найдена в библиотеке DLL `WS2_32.dll`»; патч `0013` устраняет этот импорт,
+> архив пересобран.
+
 ## Перед запуском (статическая проверка)
 
 - [ ] Распакованный пакет проходит `python scripts/check_pe.py <папка пакета>`
       с кодом 0 и без строк `ERROR:` (допустимы только предупреждения).
+- [ ] `check_pe.py` не находит post-XP импортов из `WS2_32.dll`
+      (`inet_ntop`, `inet_pton`, `InetNtop*`, `InetPton*`, `WSAPoll` и др.).
 - [ ] В каталоге пакета нет `msvcp140_atomic_wait.dll`, `CoreMessagingXP.dll`,
       `marshal.dll`, `Microsoft.*.dll`, `desktop-launcher`, `wow_helper.exe`,
       `d3dcompiler_47.dll`.
