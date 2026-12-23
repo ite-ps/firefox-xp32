@@ -126,6 +126,18 @@ POST_XP_APIS = {
     "CreateDXGIFactory1",
     "CreateDXGIFactory2",
     "D3D11CreateDevice",
+    # ws2_32 / ws2tcpip: inet_ntop/inet_pton and friends are Vista+.
+    # Windows XP only has the ANSI getaddrinfo/getnameinfo family.
+    "FreeAddrInfoW",
+    "GetAddrInfoW",
+    "GetNameInfoW",
+    "InetNtopA",
+    "InetNtopW",
+    "InetPtonA",
+    "InetPtonW",
+    "WSAPoll",
+    "inet_ntop",
+    "inet_pton",
     # ole32 / combase
     "CoCreateInstanceFromApp",
     "RoInitialize",

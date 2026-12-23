@@ -1,0 +1,49 @@
+--- a/netwerk/dns/DNS.cpp
++++ b/netwerk/dns/DNS.cpp
+@@ -91,23 +91,46 @@
+ #endif
+ }
+ 
++#ifdef XP_WIN
++// inet_ntop() was added in Windows Vista and is not available on Windows XP.
++// Use NSPR's XP-compatible implementation instead. Keep the scope ID zeroed
++// so the output matches inet_ntop(), which only prints the address itself.
++static bool NetAddrToStringBufferXP(const NetAddr* addr, char* buf,
++                                    uint32_t bufSize) {
++  PRNetAddr prAddr = {};
++  NetAddrToPRNetAddr(addr, &prAddr);
++  if (addr->raw.family == AF_INET6) {
++    prAddr.ipv6.scope_id = 0;
++  }
++  return PR_NetAddrToString(&prAddr, buf, bufSize) == PR_SUCCESS;
++}
++#endif
++
+ bool NetAddr::ToStringBuffer(char* buf, uint32_t bufSize) const {
+   const NetAddr* addr = this;
+   if (addr->raw.family == AF_INET) {
+     if (bufSize < INET_ADDRSTRLEN) {
+       return false;
+     }
++#ifdef XP_WIN
++    return NetAddrToStringBufferXP(addr, buf, bufSize);
++#else
+     struct in_addr nativeAddr = {};
+     nativeAddr.s_addr = addr->inet.ip;
+     return !!inet_ntop(AF_INET, &nativeAddr, buf, bufSize);
++#endif
+   }
+   if (addr->raw.family == AF_INET6) {
+     if (bufSize < INET6_ADDRSTRLEN) {
+       return false;
+     }
++#ifdef XP_WIN
++    return NetAddrToStringBufferXP(addr, buf, bufSize);
++#else
+     struct in6_addr nativeAddr = {};
+     memcpy(&nativeAddr.s6_addr, &addr->inet6.ip, sizeof(addr->inet6.ip.u8));
+     return !!inet_ntop(AF_INET6, &nativeAddr, buf, bufSize);
++#endif
+   }
+ #if defined(XP_UNIX)
+   if (addr->raw.family == AF_LOCAL) {
